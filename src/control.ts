@@ -3,16 +3,16 @@ import type { Signal } from "signaloits";
 
 import { createLatest, debounce } from "./common";
 import {
+  clampLat,
   degreesToRadians,
   enuFromPosition,
   move,
-  radiansToDegrees,
+  pickFlat,
   wrapDegDelta,
+  zoomAt,
 } from "./math";
-import type { View } from "./model";
+import type { Vec2, Vec3, View } from "./model";
 import type { World } from "./world";
-
-const maxLat = radiansToDegrees(Math.atan(Math.sinh(Math.PI)));
 
 export const createControl = ({
   element,
@@ -28,6 +28,11 @@ export const createControl = ({
   const abortController = new AbortController();
   const { signal } = abortController;
   const pick = createLatest(world.pick);
+
+  let zoomTarget: Vec3 | undefined;
+  const resetZoomTarget = debounce(() => {
+    zoomTarget = undefined;
+  }, 200);
 
   const recenter = async () => {
     const { width, height } = element.getBoundingClientRect();
@@ -52,10 +57,16 @@ export const createControl = ({
     });
   };
 
+  const pickZoomTarget = async (xy: Vec2) => {
+    const result = await pick(xy);
+    if (result?.id && zoomTarget) zoomTarget = result.position;
+  };
+
   element.addEventListener(
     "pointerdown",
     () => {
       if (world.isDragging()) return;
+      zoomTarget = undefined;
       void recenter();
     },
     { signal, capture: true },
@@ -63,9 +74,9 @@ export const createControl = ({
 
   element.addEventListener(
     "pointermove",
-    event => {
+    ({ buttons, movementX, movementY }) => {
       if (world.isDragging()) return;
-      const { buttons, movementX, movementY } = event;
+      zoomTarget = undefined;
       if (buttons === 0) return;
       const { center, distance, orientation, fieldOfView } = view();
       const [yaw, pitch, roll] = orientation;
@@ -88,8 +99,7 @@ export const createControl = ({
 
         // Wrap longitude to [-180, 180] and clamp latitude to Mercator limits
         const wrappedLon = wrapDegDelta(movedLon);
-        const clampedLat = Math.max(-maxLat, Math.min(maxLat, movedLat));
-        const newCenter = [wrappedLon, clampedLat, movedAlt] as const;
+        const newCenter = [wrappedLon, clampLat(movedLat), movedAlt] as const;
 
         setView({ center: newCenter, distance, orientation, fieldOfView });
       } else if (buttons === 2) {
@@ -109,27 +119,27 @@ export const createControl = ({
     { signal },
   );
 
-  let wheeling = false;
-  const resetWheeling = debounce(() => {
-    wheeling = false;
-  }, 200);
-
   element.addEventListener(
     "wheel",
     event => {
       if (world.isDragging()) return;
       event.preventDefault();
-      resetWheeling();
-      if (!wheeling) void recenter();
-      wheeling = true;
+      resetZoomTarget();
 
-      const { center, distance, orientation, fieldOfView } = view();
-      setView({
-        center,
-        distance: distance * Math.exp(event.deltaY * 0.001),
-        orientation,
-        fieldOfView,
-      });
+      const { clientX, clientY, deltaY } = event;
+      const current = view();
+      if (!zoomTarget) {
+        const { left, top, width, height } = element.getBoundingClientRect();
+        const x = clientX - left;
+        const y = clientY - top;
+        const { center } = current;
+        const [, , centerAlt] = center;
+        zoomTarget =
+          pickFlat(x, y, centerAlt, current, [width, height]) ?? center;
+        void pickZoomTarget([x, y]);
+      }
+
+      setView(zoomAt(current, zoomTarget, Math.exp(deltaY * 0.001)));
     },
     { passive: false, signal },
   );

@@ -11,6 +11,11 @@ const earthRadius = 6378137; // meters (WGS-84 semi-major axis)
 export const degreesToRadians = (degrees: number) => (degrees * Math.PI) / 180;
 export const radiansToDegrees = (radians: number) => (radians * 180) / Math.PI;
 
+const maxLat = radiansToDegrees(Math.atan(Math.sinh(Math.PI)));
+
+export const clampLat = (lat: number) =>
+  Math.max(-maxLat, Math.min(maxLat, lat));
+
 // ---------------------------------------------------------------------------
 // Vector math
 // ---------------------------------------------------------------------------
@@ -295,4 +300,15 @@ export const pickFlat = (
   if (t < 0) return null;
 
   return move(center, [camX + t * rdx, camY + t * rdy, altitude - centerAlt]);
+};
+
+export const zoomAt = (view: View, target: Vec3, factor: number): View => {
+  const { center, distance, orientation, fieldOfView } = view;
+  const [lon, lat, alt] = lerpPosition(center, target, 1 - factor);
+  return {
+    center: [lon, clampLat(lat), alt],
+    distance: distance * factor,
+    orientation,
+    fieldOfView,
+  };
 };
