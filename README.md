@@ -45,15 +45,14 @@ const view: View = {
 };
 
 const color: Vec4 = [0.2, 0.8, 1, 0.65];
-const grid = (position: (t: number) => Vec3) =>
-  Array.from({ length: 100 }, (_, i) => ({
-    position: position(i / 99),
-    color,
-    width: 40_000,
-    minWidthPixels: 1,
-    maxWidthPixels: 5,
-  }));
-const vertices = [
+const grid = (position: (t: number) => Vec3) => ({
+  vertices: Array.from({ length: 100 }, (_, i) => position(i / 99)),
+  color,
+  width: 40_000,
+  minWidthPixels: 1,
+  maxWidthPixels: 5,
+});
+const lines = [
   ...Array.from({ length: 11 }, (_, i) =>
     grid(t => [-180 + 360 * t, -75 + i * 15, 10_000]),
   ),
@@ -68,6 +67,6 @@ createWorld({
   element,
   device,
   view,
-  layers: [atmosphere({ time }), line({ vertices })],
+  layers: [atmosphere({ time }), line({ lines })],
 });
 ```

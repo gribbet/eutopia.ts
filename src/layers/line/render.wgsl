@@ -1,22 +1,37 @@
 struct VertexIn {
     position: Position,
-    width: f32,
+    flags: u32,
+    line_index: u32,
+    distance: f32,
+};
+
+struct Line {
     color: vec4<f32>,
+    width: f32,
     min_width_pixels: f32,
     max_width_pixels: f32,
-    flags: u32,
     pick_id: u32,
     outline: vec4<f32>,
+    texture: i32,
+    texture_size: vec2<f32>,
+    image_size: f32,
+    image_offset: f32,
 };
 
 @group(1) @binding(0) var<storage, read> vertices: array<VertexIn>;
+@group(1) @binding(1) var<storage, read> lines: array<Line>;
+@group(1) @binding(2) var textures: texture_2d_array<f32>;
+@group(1) @binding(3) var image_sampler: sampler;
 
 struct VertexOut {
     @builtin(position) position: vec4<f32>,
     @location(0) color: vec4<f32>,
-    @location(1) local: vec3<f32>,
-    @location(2) @interpolate(flat) id: u32,
-    @location(3) outline: vec4<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) @interpolate(flat) texture: i32,
+    @location(3) @interpolate(flat) texture_size: vec2<f32>,
+    @location(4) local: vec3<f32>,
+    @location(5) @interpolate(flat) id: u32,
+    @location(6) outline: vec4<f32>,
 };
 
 fn pixels_per_unit(local: vec3<f32>) -> f32 {
@@ -88,6 +103,7 @@ struct Corners {
 
 fn compute_corners(idx: u32) -> Corners {
     let v = vertices[idx];
+    let line = lines[v.line_index];
     let is_first = (v.flags & 1u) != 0u;
     let is_last = (v.flags & 2u) != 0u;
     let has_prev = !is_first;
@@ -104,8 +120,8 @@ fn compute_corners(idx: u32) -> Corners {
     let screen_curr = to_screen(clip_curr);
     let screen_next = to_screen(view.projection * vec4(local_next, 1.0));
 
-    var width_px = v.width * pixels_per_unit(local_curr);
-    width_px = clamp(width_px, v.min_width_pixels, v.max_width_pixels);
+    var width_px = line.width * pixels_per_unit(local_curr);
+    width_px = clamp(width_px, line.min_width_pixels, line.max_width_pixels);
     let half_px = width_px * 0.5;
     let half_screen = view.screen_size * 0.5;
 
@@ -142,51 +158,68 @@ fn vertex(
     var next_seq = array<u32, 6>(0u, 0u, 0u, 0u, 0u, 1u);
     var from_next = array<bool, 6>(false, true, false, false, true, true);
 
+    let line = lines[vertices[inst].line_index];
     var clip_pos = curr.clips[0];
     var local_pos = curr.local;
-    var color = vertices[inst].color;
-    var pick_id = vertices[inst].pick_id;
-    var outline = vertices[inst].outline;
+    var distance = vertices[inst].distance;
+    var corner = 0u;
 
     if vert < 6u {
-        let corner = own_seq[vert];
+        corner = own_seq[vert];
         clip_pos = curr.clips[corner];
     } else {
         let bi = vert - 6u;
         if is_last {
-            let corner = degen_seq[bi];
+            corner = degen_seq[bi];
             clip_pos = curr.clips[corner];
         } else if from_next[bi] {
             let next = compute_corners(inst + 1u);
-            let corner = next_seq[bi];
+            corner = next_seq[bi];
             clip_pos = next.clips[corner];
             local_pos = next.local;
-            color = vertices[inst + 1u].color;
-            pick_id = vertices[inst + 1u].pick_id;
-            outline = vertices[inst + 1u].outline;
+            distance = vertices[inst + 1u].distance;
         } else {
-            let corner = curr_seq[bi];
+            corner = curr_seq[bi];
             clip_pos = curr.clips[corner];
         }
     }
 
+    let uv_u = select(distance / line.image_size, 0.0, line.image_size == 0.0) + line.image_offset;
+    let uv_v = f32(corner & 1u);
+
     var out: VertexOut;
     out.position = clip_pos;
-    out.color = color;
+    out.color = line.color;
+    out.uv = vec2<f32>(uv_u, uv_v);
+    out.texture = line.texture;
+    out.texture_size = line.texture_size;
     out.local = local_pos;
-    out.id = pick_id;
-    out.outline = outline;
+    out.id = line.pick_id;
+    out.outline = line.outline;
     return out;
+}
+
+fn sample_line_texture(in: VertexOut) -> vec4<f32> {
+    let tex_size = vec2<f32>(textureDimensions(textures));
+    let size = max(in.texture_size, vec2<f32>(1.0));
+    let half_texel = 0.5 / size;
+    let wrapped = clamp(vec2<f32>(fract(in.uv.x), in.uv.y), half_texel, 1.0 - half_texel) * (size / tex_size);
+    let uv = vec2<f32>(select(wrapped.x, in.uv.x, size.x == tex_size.x), wrapped.y);
+    let sampled = textureSample(textures, image_sampler, uv, max(in.texture, 0));
+    return select(vec4<f32>(1.0), sampled, in.texture >= 0);
 }
 
 @fragment
 fn render(in: VertexOut) -> RenderOutput {
-    if in.color.a < 0.01 { discard; }
-    return RenderOutput(in.color, in.outline);
+    let texel = sample_line_texture(in);
+    let color = in.color * texel;
+    if color.a < 0.01 { discard; }
+    return RenderOutput(color, vec4(in.outline.rgb, in.outline.a * texel.a));
 }
 
 @fragment
 fn pick(in: VertexOut) -> PickOutput {
-    if in.color.a < 0.01 { discard; }
+    let texel = sample_line_texture(in);
+    if in.color.a * texel.a < 0.01 { discard; }
     return pick_output(in.local, in.id);
 }

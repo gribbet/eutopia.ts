@@ -9,6 +9,7 @@ export type { AtmosphereProps } from "./layers/atmosphere";
 export { billboard } from "./layers/billboard";
 export { fill } from "./layers/fill";
 export { line } from "./layers/line";
+export type { Line, LineProps } from "./layers/line";
 export { object } from "./layers/object";
 export type { Mesh, Vertex } from "./layers/object";
 export { polygon } from "./layers/polygon";

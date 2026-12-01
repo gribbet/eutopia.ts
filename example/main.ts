@@ -6,6 +6,7 @@ import {
   createWorld,
   fill,
   line,
+  lngLatDistance,
   map,
   now,
   object,
@@ -95,55 +96,59 @@ export const createApp = () =>
     };
 
     const cubeMesh = createCubeMesh();
+    const trailImage = new URL("./trail.png", import.meta.url).href;
     const trailCount = 10;
     const trailPointCount = 100;
-    const trailPaths = Array.from({ length: trailCount }, (_, trailIndex) => {
-      const seed = trailIndex * 10;
-      const centerLongitude = seededRandom(seed + 1) * 360 - 180;
-      const centerLatitude = seededRandom(seed + 2) * 60 - 30;
-      const radiusLongitude = 20 + seededRandom(seed + 3) * 30;
-      const radiusLatitude = 10 + seededRandom(seed + 4) * 17;
-      const rotation = seededRandom(seed + 5) * Math.PI * 2;
-      const baseAltitude = 180000 + seededRandom(seed + 6) * 240000;
-      const altitudeVariation = 40000 + seededRandom(seed + 7) * 60000;
-      return Array.from({ length: trailPointCount }, (_, pointIndex) => {
-        const t = pointIndex / (trailPointCount - 1);
-        const angle = t * Math.PI * 2;
-        const x = Math.cos(angle) * radiusLongitude;
-        const y = Math.sin(angle) * radiusLatitude;
-        const longitude =
-          centerLongitude + x * Math.cos(rotation) - y * Math.sin(rotation);
-        const latitude =
-          centerLatitude + x * Math.sin(rotation) + y * Math.cos(rotation);
-        const altitude =
-          baseAltitude + Math.sin(angle + rotation) * altitudeVariation;
-        return {
-          t,
-          position: [longitude, latitude, altitude] as const,
-        };
-      });
-    });
-
     const trailSpeed = 0.00000012;
     const trailCycle = Math.PI * 1.2;
-    const visibleTrailLength = 0.32;
-    const animatedTrails = $(() => {
-      const phase = time().getTime() * trailSpeed;
-      return trailPaths.map((path, lineIndex) => {
-        const progress = (phase / trailCycle + lineIndex / trailCount) % 1;
-        return path.map(({ t, position }) => {
-          const age = (progress - t + 1) % 1;
-          const opacity =
-            age <= visibleTrailLength ? 1 - age / visibleTrailLength : 0;
-          return {
-            position,
-            color: [0.75, 0.25, 1.0, opacity] as const,
-            width: 90000 * opacity,
-            maxWidthPixels: 10 * opacity,
-          };
-        });
-      });
-    });
+    const animatedTrails = Array.from(
+      { length: trailCount },
+      (_, trailIndex) => {
+        const seed = trailIndex * 10;
+        const centerLongitude = seededRandom(seed + 1) * 360 - 180;
+        const centerLatitude = seededRandom(seed + 2) * 60 - 30;
+        const radiusLongitude = 20 + seededRandom(seed + 3) * 30;
+        const radiusLatitude = 10 + seededRandom(seed + 4) * 17;
+        const rotation = seededRandom(seed + 5) * Math.PI * 2;
+        const baseAltitude = 180000 + seededRandom(seed + 6) * 240000;
+        const altitudeVariation = 40000 + seededRandom(seed + 7) * 60000;
+        let length = 0;
+        let prev: Vec3 | undefined;
+        const vertices = Array.from(
+          { length: trailPointCount },
+          (_, pointIndex) => {
+            const t = pointIndex / (trailPointCount - 1);
+            const angle = t * Math.PI * 2;
+            const x = Math.cos(angle) * radiusLongitude;
+            const y = Math.sin(angle) * radiusLatitude;
+            const longitude =
+              centerLongitude + x * Math.cos(rotation) - y * Math.sin(rotation);
+            const latitude =
+              centerLatitude + x * Math.sin(rotation) + y * Math.cos(rotation);
+            const altitude =
+              baseAltitude + Math.sin(angle + rotation) * altitudeVariation;
+            const position: Vec3 = [longitude, latitude, altitude];
+            if (prev) length += lngLatDistance(prev, position);
+            prev = position;
+            return position;
+          },
+        );
+        return {
+          vertices,
+          width: 100000,
+          maxWidthPixels: 10,
+          image: trailImage,
+          imageSize: length,
+          imageOffset: $(
+            () =>
+              -(
+                (time().getTime() * trailSpeed) / trailCycle +
+                trailIndex / trailCount
+              ),
+          ),
+        };
+      },
+    );
 
     const onTerrainClick = ({ position }: PickEvent) => appendItem(position);
 
@@ -249,7 +254,7 @@ export const createApp = () =>
       terrain({ imageryUrl, elevationUrl, onClick: onTerrainClick }),
       atmosphere({ time }),
       text({ entries: textEntries, polygonOffset: -1000 }),
-      line({ vertices: animatedTrails }),
+      line({ lines: animatedTrails }),
       object({
         mesh: cubeMesh,
         instances: cubeInstances,

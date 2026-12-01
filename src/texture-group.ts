@@ -128,7 +128,7 @@ export const createTextureGroup = ({
 
   const ensure = (keys: readonly string[]) => {
     const current = new Set(mapping.keys());
-    keys = [...keys]
+    keys = [...new Set(keys)]
       .sort((a, b) => Number(current.has(b)) - Number(current.has(a)))
       .slice(0, layers);
     const requested = new Set(keys);
