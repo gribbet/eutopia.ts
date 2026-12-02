@@ -30,6 +30,17 @@ export const vec3Distance = (
   return Math.sqrt(dx * dx + dy * dy + dz * dz);
 };
 
+export const vec4Distance = (
+  [ax, ay, az, aw]: Vec4,
+  [bx, by, bz, bw]: Vec4,
+): number => {
+  const dx = ax - bx;
+  const dy = ay - by;
+  const dz = az - bz;
+  const dw = aw - bw;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz + dw * dw);
+};
+
 export const vec3Add = (
   [a0, a1, a2]: Vec3,
   [b0, b1, b2]: readonly [number, number, number],
@@ -179,6 +190,19 @@ export const lerpOrientation = (
 // ---------------------------------------------------------------------------
 // Quaternions  [x, y, z, w]
 // ---------------------------------------------------------------------------
+
+export const quatDistance = (
+  [x1, y1, z1, w1]: Vec4,
+  [x2, y2, z2, w2]: Vec4,
+): number => {
+  const dot = x1 * x2 + y1 * y2 + z1 * z2 + w1 * w2;
+  const sign = dot < 0 ? -1 : 1;
+  const dx = x1 - sign * x2;
+  const dy = y1 - sign * y2;
+  const dz = z1 - sign * z2;
+  const dw = w1 - sign * w2;
+  return Math.sqrt(dx * dx + dy * dy + dz * dz + dw * dw);
+};
 
 // Spherical linear interpolation between two quaternions.
 export const slerp = (from: Vec4, to: Vec4, t: number): Vec4 => {

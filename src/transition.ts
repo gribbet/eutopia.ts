@@ -8,9 +8,16 @@ import {
   lerpVec3,
   lerpVec4,
   lngLatDistance,
+  quatDistance,
   slerp,
+  vec3Distance,
+  vec4Distance,
+  yawPitchRollToQuat,
 } from "./math";
 import type { Vec3, Vec4, View } from "./model";
+
+const epsilon = 1e-5;
+const positionEpsilon = 1e-3; // meters
 
 export const [now, setNow] = signal(performance.now());
 
@@ -41,32 +48,60 @@ export const transition =
 
 export const expQ = (time: number) => 1 - Math.exp((-time * 1000) / 100);
 
-export const vec4Transition = transition<Vec4>(({ time, current, target }) =>
-  lerpVec4(current, target, expQ(time)),
-);
-export const vec3Transition = transition<Vec3>(({ time, current, target }) =>
-  lerpVec3(current, target, expQ(time)),
-);
+export const vec4Transition = transition<Vec4>(({ time, current, target }) => {
+  if (current === target || vec4Distance(current, target) < epsilon)
+    return target;
+  return lerpVec4(current, target, expQ(time));
+});
+
+export const vec3Transition = transition<Vec3>(({ time, current, target }) => {
+  if (current === target || vec3Distance(current, target) < epsilon)
+    return target;
+  return lerpVec3(current, target, expQ(time));
+});
 
 export const positionTransition = transition<Vec3>(
   ({ time, current, target }) => {
-    if (lngLatDistance(current, target) > 1000) return target;
+    if (current === target) return target;
+    const distance = lngLatDistance(current, target);
+    if (distance > 1000 || distance < positionEpsilon) return target;
     return lerpPosition(current, target, expQ(time));
   },
 );
 
 export const numberTransition = transition<number>(
-  ({ time, current, target }) => lerp(current, target, expQ(time)),
+  ({ time, current, target }) => {
+    if (Math.abs(current - target) < epsilon) return target;
+    return lerp(current, target, expQ(time));
+  },
 );
+
 export const quaternionTransition = transition<Vec4>(
-  ({ time, current, target }) => slerp(current, target, expQ(time)),
+  ({ time, current, target }) => {
+    if (current === target || quatDistance(current, target) < epsilon)
+      return target;
+    return slerp(current, target, expQ(time));
+  },
 );
 
 export const createViewTransition = transition<View>(
   ({ time, current, target }) => {
-    let flyDistance = lngLatDistance(current.center, target.center);
-    if (flyDistance < 1000) flyDistance = 0;
+    if (current === target) return target;
 
+    const centerDistance = lngLatDistance(current.center, target.center);
+
+    if (
+      centerDistance < Math.max(positionEpsilon, target.distance * epsilon) &&
+      Math.abs(Math.log(current.distance / target.distance)) < epsilon &&
+      quatDistance(
+        yawPitchRollToQuat(current.orientation),
+        yawPitchRollToQuat(target.orientation),
+      ) < epsilon &&
+      Math.abs(current.fieldOfView - target.fieldOfView) < epsilon
+    )
+      return target;
+
+    const flyDistance = centerDistance < 1000 ? 0 : centerDistance;
     const targetDistance = Math.max(target.distance, flyDistance);
     const q = expQ(time);
     const ratio = current.distance / targetDistance;
