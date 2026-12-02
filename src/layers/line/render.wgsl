@@ -40,58 +40,39 @@ fn pixels_per_unit(local: vec3<f32>) -> f32 {
     return f * view.screen_size.y * 0.5 / max(abs(clip_pos.w), 1e-6);
 }
 
-fn safe_normalize(v: vec2<f32>) -> vec2<f32> {
-    let l = length(v);
-    if l > 1e-6 { return v / l; }
+fn screen_direction(clip_current: vec4<f32>, local_delta: vec3<f32>) -> vec2<f32> {
+    let local_length = length(local_delta);
+    if local_length <= 0.0 { return vec2<f32>(0.0); }
+    let clip_delta = view.projection * vec4(local_delta / local_length, 0.0);
+    let w = select(clip_current.w, 1e-6, abs(clip_current.w) < 1e-6);
+    let screen_delta = (clip_delta.xy - (clip_current.xy / w) * clip_delta.w) * view.screen_size;
+    let screen_length = length(screen_delta);
+    if screen_length > 1e-6 { return screen_delta / screen_length; }
     return vec2<f32>(0.0);
 }
 
-fn to_screen(clip: vec4<f32>) -> vec2<f32> {
-    return (clip.xy / max(abs(clip.w), 1e-6)) * view.screen_size * 0.5;
-}
-
-fn join_offset(
-    screen_prev: vec2<f32>,
-    screen_current: vec2<f32>,
-    screen_next: vec2<f32>,
-    has_prev: bool,
-    has_next: bool,
-    corner_x: f32,
-    side: f32,
-) -> vec2<f32> {
-    if !has_prev || !has_next {
-        var tangent = vec2<f32>(1.0, 0.0);
-        if has_next {
-            tangent = safe_normalize(screen_next - screen_current);
-        } else if has_prev {
-            tangent = safe_normalize(screen_current - screen_prev);
-        }
-
-        let normal = vec2<f32>(-tangent.y, tangent.x);
-        return normal * side;
+fn join_offset(incoming: vec2<f32>, outgoing: vec2<f32>, corner_x: f32, side: f32) -> vec2<f32> {
+    let has_incoming = length(incoming) > 0.0;
+    let has_outgoing = length(outgoing) > 0.0;
+    if !has_incoming && !has_outgoing { return vec2<f32>(0.0); }
+    if !has_incoming || !has_outgoing {
+        let tangent = select(incoming, outgoing, has_outgoing);
+        return vec2<f32>(-tangent.y, tangent.x) * side;
     }
 
-    var a = safe_normalize(screen_current - screen_prev);
-    var b = safe_normalize(screen_next - screen_current);
+    let incoming_normal = vec2<f32>(-incoming.y, incoming.x);
+    let outgoing_normal = vec2<f32>(-outgoing.y, outgoing.x);
+    if length(incoming + outgoing) <= 1e-6 {
+        return select(incoming_normal, outgoing_normal, corner_x > 0.0) * side;
+    }
 
-    if length(a) <= 1e-6 { a = b; }
-    if length(b) <= 1e-6 { b = a; }
-
-    var direction = a;
-    if length(a + b) > 1e-6 { direction = safe_normalize(a + b); }
-
-    let point = safe_normalize(a - b);
+    let direction = normalize(incoming + outgoing);
     let normal = vec2<f32>(-direction.y, direction.x);
-
-    if sign(side * dot(normal, point)) > 0.0 {
-        let ap = vec2<f32>(-a.y, a.x);
-        let bp = vec2<f32>(-b.y, b.x);
-        return 0.5 * side * (corner_x * (bp - ap) + ap + bp);
+    if side * dot(normal, incoming - outgoing) > 0.0 {
+        return select(incoming_normal, outgoing_normal, corner_x > 0.0) * side;
     }
 
-    let cosine = clamp(dot(a, b), -1.0, 1.0);
-    let distance = clamp(1.0 / cos(acos(cosine) * 0.5), 0.0, 1.0);
-    return normal * distance * side;
+    return normal * side;
 }
 
 // Computes the 4 clip-space corners and view-space local position for vertex[idx].
@@ -106,19 +87,20 @@ fn compute_corners(idx: u32) -> Corners {
     let line = lines[v.line_index];
     let is_first = (v.flags & 1u) != 0u;
     let is_last = (v.flags & 2u) != 0u;
-    let has_prev = !is_first;
-    let has_next = !is_last;
 
     let local_curr = transform(v.position, view.center, view.projection);
-    var local_prev = local_curr;
-    if has_prev { local_prev = transform(vertices[idx - 1u].position, view.center, view.projection); }
-    var local_next = local_curr;
-    if has_next { local_next = transform(vertices[idx + 1u].position, view.center, view.projection); }
-
     let clip_curr = view.projection * vec4(local_curr, 1.0);
-    let screen_prev = to_screen(view.projection * vec4(local_prev, 1.0));
-    let screen_curr = to_screen(clip_curr);
-    let screen_next = to_screen(view.projection * vec4(local_next, 1.0));
+
+    var incoming = vec2<f32>(0.0);
+    if !is_first {
+        let local_prev = transform(vertices[idx - 1u].position, view.center, view.projection);
+        incoming = screen_direction(clip_curr, local_curr - local_prev);
+    }
+    var outgoing = vec2<f32>(0.0);
+    if !is_last {
+        let local_next = transform(vertices[idx + 1u].position, view.center, view.projection);
+        outgoing = screen_direction(clip_curr, local_next - local_curr);
+    }
 
     var width_px = line.width * pixels_per_unit(local_curr);
     width_px = clamp(width_px, line.min_width_pixels, line.max_width_pixels);
@@ -131,11 +113,7 @@ fn compute_corners(idx: u32) -> Corners {
     var out: Corners;
     out.local = local_curr;
     for (var i = 0u; i < 4u; i++) {
-        let offset = join_offset(
-            screen_prev, screen_curr, screen_next,
-            has_prev, has_next,
-            corner_xs[i], sides[i],
-        );
+        let offset = join_offset(incoming, outgoing, corner_xs[i], sides[i]);
         out.clips[i] = clip_curr + vec4(offset * half_px / half_screen * clip_curr.w, 0.0, 0.0);
     }
     return out;
