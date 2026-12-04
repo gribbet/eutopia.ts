@@ -27,6 +27,6 @@ jobs:
       - run: npm run check
       - run: npm run lint
       - run: npm run build
-      - run: npx --yes semantic-release@26.0.1
+      - run: npx --yes semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
