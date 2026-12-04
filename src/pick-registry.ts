@@ -14,6 +14,8 @@ export type PickHandlers = {
   pickable?: boolean;
   outline?: Vec4;
   onMouseDown?: (event: PickEvent) => void;
+  onMouseEnter?: (event: PickEvent) => void;
+  onMouseLeave?: (event: PickEvent) => void;
   onMouseMove?: (event: PickEvent) => void;
   onMouseUp?: (event: PickEvent) => void;
   onClick?: (event: PickEvent) => void;
@@ -68,6 +70,8 @@ export const createPickRegistry = () => {
 
   const dispatch: PickDispatch = {
     onMouseDown: createDispatch("onMouseDown"),
+    onMouseEnter: createDispatch("onMouseEnter"),
+    onMouseLeave: createDispatch("onMouseLeave"),
     onMouseMove: createDispatch("onMouseMove"),
     onMouseUp: createDispatch("onMouseUp"),
     onClick: createDispatch("onClick"),
