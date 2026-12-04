@@ -101,17 +101,25 @@ export const createViewTransition = transition<View>(
     )
       return target;
 
-    const flyDistance = centerDistance < 1000 ? 0 : centerDistance;
-    const targetDistance = Math.max(target.distance, flyDistance);
     const q = expQ(time);
-    const ratio = current.distance / targetDistance;
-    const factor = Math.min(1, q * ratio * ratio);
+    const flying =
+      centerDistance > Math.max(1000, current.distance, target.distance);
+    const targetDistance = flying ? centerDistance : target.distance;
+    const distance = Math.exp(
+      lerp(Math.log(current.distance), Math.log(targetDistance), q),
+    );
+    const delta = targetDistance - current.distance;
+    const zoomFactor =
+      Math.abs(delta) < current.distance * epsilon
+        ? q
+        : (distance - current.distance) / delta;
+    const factor = flying
+      ? q * (current.distance / centerDistance) ** 2
+      : zoomFactor;
 
     return {
       center: lerpPosition(current.center, target.center, factor),
-      distance: Math.exp(
-        lerp(Math.log(current.distance), Math.log(targetDistance), q),
-      ),
+      distance,
       orientation: lerpOrientation(current.orientation, target.orientation, q),
       fieldOfView: lerp(current.fieldOfView, target.fieldOfView, q),
     };
