@@ -1,4 +1,4 @@
-import { $, defer, resolve, signal, untrack } from "signaloits";
+import { $, defer, resolve, signal } from "signaloits";
 import type { Properties } from "signaloits";
 
 import type { Vec3, Vec4 } from "./model";
@@ -50,7 +50,7 @@ export const createPickRegistry = () => {
     handlers.set(id, entry);
     defer(() => {
       handlers.delete(id);
-      if (untrack(hoveredId) === id) setHoveredId(0);
+      setHoveredId(hovered => (hovered === id ? 0 : hovered));
     });
     return $(() =>
       resolve(entry.pickable) !== false && draggingId() !== id ? id : 0,
