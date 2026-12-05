@@ -1,4 +1,4 @@
-import { defer, resolve, signal as createSignal } from "signaloits";
+import { defer, effect, resolve, signal as createSignal } from "signaloits";
 import type { MaybeSignal } from "signaloits";
 
 import { pickFlat } from "./math";
@@ -33,15 +33,19 @@ export const createMouse = ({
   const abortController = new AbortController();
   const { signal } = abortController;
   let gesture: Gesture | undefined;
-  let hoveredId = 0;
   let pendingMove: Vec2 | undefined;
   let processingMove = false;
 
+  effect(() => {
+    element.style.cursor = pickRegistry.cursor() ?? "";
+  });
+
   const updateHover = (picked: PickEvent) => {
-    if (picked.id === hoveredId) return;
-    if (hoveredId) pickRegistry.onMouseLeave(picked, hoveredId);
-    hoveredId = picked.id;
-    if (hoveredId) pickRegistry.onMouseEnter(picked, hoveredId);
+    const current = pickRegistry.hoveredId();
+    if (picked.id === current) return;
+    if (current) pickRegistry.onMouseLeave(picked, current);
+    pickRegistry.setHoveredId(picked.id);
+    if (picked.id) pickRegistry.onMouseEnter(picked, picked.id);
   };
 
   const pointerPosition = (event: PointerEvent): Vec2 => {
@@ -86,10 +90,16 @@ export const createMouse = ({
         const currentGesture = gesture;
         pendingMove = undefined;
         const picked = await readPickEvent(xy);
+        if (
+          currentGesture &&
+          gesture === currentGesture &&
+          currentGesture.draggable
+        ) {
+          drag(currentGesture, picked);
+          continue;
+        }
         updateHover(picked);
         if (picked.id) pickRegistry.onMouseMove(picked);
-        if (currentGesture && gesture === currentGesture)
-          drag(currentGesture, picked);
       }
     } finally {
       processingMove = false;
@@ -103,6 +113,7 @@ export const createMouse = ({
     element.setPointerCapture(pointerId);
     setIsDragging(true);
     const picked = await readPickEvent(start);
+    updateHover(picked);
     if (!picked.id) {
       endGesture();
       return;
@@ -151,6 +162,8 @@ export const createMouse = ({
       if (gesture.button === 2)
         pickRegistry.onRightClick(picked, gesture.targetId);
     }
+
+    if (gesture.draggable) updateHover(picked);
   };
 
   element.addEventListener("pointerdown", event => void onPointerDown(event), {
@@ -162,7 +175,7 @@ export const createMouse = ({
   element.addEventListener(
     "pointerleave",
     event => {
-      if (!event.isPrimary) return;
+      if (!event.isPrimary || gesture?.draggable) return;
       pendingMove = undefined;
       const [x, y] = pointerPosition(event);
       updateHover({ id: 0, position: [0, 0, 0], x, y });
@@ -184,8 +197,9 @@ export const createMouse = ({
   defer(() => {
     abortController.abort();
     gesture = undefined;
-    hoveredId = 0;
+    pickRegistry.setHoveredId(0);
     pendingMove = undefined;
+    element.style.cursor = "";
   });
 
   return { isDragging };

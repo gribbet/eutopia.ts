@@ -1,4 +1,4 @@
-import { $, defer, resolve, signal } from "signaloits";
+import { $, defer, resolve, signal, untrack } from "signaloits";
 import type { Properties } from "signaloits";
 
 import type { Vec3, Vec4 } from "./model";
@@ -13,6 +13,7 @@ export type PickEvent = {
 export type PickHandlers = {
   pickable?: boolean;
   outline?: Vec4;
+  cursor?: string;
   onMouseDown?: (event: PickEvent) => void;
   onMouseEnter?: (event: PickEvent) => void;
   onMouseLeave?: (event: PickEvent) => void;
@@ -26,7 +27,10 @@ export type PickHandlers = {
   onDragFlat?: (event: PickEvent) => void;
 };
 
-export type PickEventType = Exclude<keyof PickHandlers, "pickable" | "outline">;
+export type PickEventType = Exclude<
+  keyof PickHandlers,
+  "pickable" | "outline" | "cursor"
+>;
 
 type PickDispatch = {
   [K in PickEventType]: (event: PickEvent, targetId?: number) => void;
@@ -37,6 +41,7 @@ export type PickRegistry = ReturnType<typeof createPickRegistry>;
 export const createPickRegistry = () => {
   let nextId = 1;
   const handlers = new Map<number, Properties<PickHandlers>>();
+  const [hoveredId, setHoveredId] = signal(0);
   const [draggingId, setDraggingId] = signal(0);
 
   const allocate = (entry: Properties<PickHandlers>) => {
@@ -45,6 +50,7 @@ export const createPickRegistry = () => {
     handlers.set(id, entry);
     defer(() => {
       handlers.delete(id);
+      if (untrack(hoveredId) === id) setHoveredId(0);
     });
     return $(() =>
       resolve(entry.pickable) !== false && draggingId() !== id ? id : 0,
@@ -85,5 +91,18 @@ export const createPickRegistry = () => {
   const hasHandler = (id: number, type: PickEventType) =>
     resolve(handlers.get(id)?.[type]) !== undefined;
 
-  return { allocate, hasHandler, ...dispatch };
+  const cursor = $(() => {
+    const entry = handlers.get(hoveredId());
+    if (!entry || resolve(entry.pickable) === false) return undefined;
+    return resolve(entry.cursor);
+  });
+
+  return {
+    allocate,
+    hasHandler,
+    hoveredId,
+    setHoveredId,
+    cursor,
+    ...dispatch,
+  };
 };
