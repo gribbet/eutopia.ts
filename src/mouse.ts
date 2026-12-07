@@ -95,6 +95,7 @@ export const createMouse = ({
           gesture === currentGesture &&
           currentGesture.draggable
         ) {
+          if (currentGesture.dragging) updateHover(picked);
           drag(currentGesture, picked);
           continue;
         }
