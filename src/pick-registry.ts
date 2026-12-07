@@ -44,19 +44,6 @@ export const createPickRegistry = () => {
   const [hoveredId, setHoveredId] = signal(0);
   const [draggingId, setDraggingId] = signal(0);
 
-  const allocate = (entry: Properties<PickHandlers>) => {
-    if (nextId > 0xfffffffe) throw new Error("Pick ID space exhausted");
-    const id = nextId++;
-    handlers.set(id, entry);
-    defer(() => {
-      handlers.delete(id);
-      setHoveredId(hovered => (hovered === id ? 0 : hovered));
-    });
-    return $(() =>
-      resolve(entry.pickable) !== false && draggingId() !== id ? id : 0,
-    );
-  };
-
   const dispatchOne = (
     type: PickEventType,
     event: PickEvent,
@@ -88,14 +75,28 @@ export const createPickRegistry = () => {
     onDragFlat: createDispatch("onDragFlat"),
   };
 
+  const eventTypes = Object.keys(dispatch) as PickEventType[];
+
+  const isPickable = (entry: Properties<PickHandlers>) =>
+    resolve(entry.pickable) ??
+    (resolve(entry.cursor) !== undefined ||
+      eventTypes.some(_ => resolve(entry[_]) !== undefined));
+
+  const allocate = (entry: Properties<PickHandlers>) => {
+    if (nextId > 0xfffffffe) throw new Error("Pick ID space exhausted");
+    const id = nextId++;
+    handlers.set(id, entry);
+    defer(() => {
+      handlers.delete(id);
+      setHoveredId(hovered => (hovered === id ? 0 : hovered));
+    });
+    return $(() => (isPickable(entry) && draggingId() !== id ? id : 0));
+  };
+
   const hasHandler = (id: number, type: PickEventType) =>
     resolve(handlers.get(id)?.[type]) !== undefined;
 
-  const cursor = $(() => {
-    const entry = handlers.get(hoveredId());
-    if (!entry || resolve(entry.pickable) === false) return undefined;
-    return resolve(entry.cursor);
-  });
+  const cursor = $(() => resolve(handlers.get(hoveredId())?.cursor));
 
   return {
     allocate,

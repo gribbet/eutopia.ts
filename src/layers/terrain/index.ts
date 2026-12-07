@@ -20,7 +20,7 @@ export type TerrainProps = PickHandlers &
   };
 
 export const terrain = createLayerType<TerrainProps>(
-  (context, { imageryUrl, elevationUrl, ...props }) => {
+  (context, { imageryUrl, elevationUrl, pickable = true, ...props }) => {
     const { device, pickRegistry, devicePixelRatio } = context;
 
     const maxTiles = 1024;
@@ -64,7 +64,10 @@ export const terrain = createLayerType<TerrainProps>(
 
     const elevationTextures = $(() => elevation().texture());
 
-    const pickId = pickRegistry.allocate(props);
+    const pickId = pickRegistry.allocate({
+      ...props,
+      pickable,
+    });
 
     const computePipeline = createComputePipeline({
       device,
