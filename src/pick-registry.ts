@@ -96,7 +96,9 @@ export const createPickRegistry = () => {
   const hasHandler = (id: number, type: PickEventType) =>
     resolve(handlers.get(id)?.[type]) !== undefined;
 
-  const cursor = $(() => resolve(handlers.get(hoveredId())?.cursor));
+  const cursor = $(() =>
+    resolve(handlers.get(draggingId() || hoveredId())?.cursor),
+  );
 
   return {
     allocate,
