@@ -8,6 +8,7 @@ export type CommonLayerProps = {
   depth?: boolean;
   depthWrite?: boolean;
   polygonOffset?: number;
+  overdraw?: boolean;
 };
 
 export const createLayerRenderer = ({
@@ -20,6 +21,7 @@ export const createLayerRenderer = ({
   depth,
   depthWrite,
   polygonOffset,
+  overdraw,
   bindGroup,
   draw,
 }: {
@@ -32,7 +34,10 @@ export const createLayerRenderer = ({
   bindGroup: Signal<GPUBindGroup>;
   draw: (pass: GPURenderPassEncoder) => void;
 } & Properties<CommonLayerProps>) => {
-  const { device, format, sampleCount } = context;
+  const { device, format, sampleCount, stencilRegistry } = context;
+
+  const stencilId =
+    overdraw !== undefined ? stencilRegistry.allocate() : undefined;
 
   const commonShader = loadShader(new URL("./common.wgsl", import.meta.url));
 
@@ -42,9 +47,31 @@ export const createLayerRenderer = ({
 
   const depthStencil = $((): GPUDepthStencilState => {
     const depthEnabled = resolve(depth) ?? true;
+
+    const noOverdrawStencil: GPUStencilFaceState = {
+      compare: "not-equal",
+      passOp: "replace",
+      failOp: "keep",
+      depthFailOp: "keep",
+    };
+
+    return {
+      format: "depth24plus-stencil8" as const,
+      depthWriteEnabled: resolve(depthWrite) ?? depthEnabled,
+      depthCompare: depthEnabled ? "less" : "always",
+      depthBias: resolve(polygonOffset) ?? 0,
+      ...(resolve(overdraw) === false && {
+        stencilFront: noOverdrawStencil,
+        stencilBack: noOverdrawStencil,
+      }),
+    };
+  });
+
+  const pickDepthStencil = $((): GPUDepthStencilState => {
+    const depthEnabled = resolve(depth) ?? true;
     return {
       format: "depth24plus" as const,
-      depthWriteEnabled: resolve(depthWrite) ?? depthEnabled,
+      depthWriteEnabled: true,
       depthCompare: depthEnabled ? "less" : "always",
       depthBias: resolve(polygonOffset) ?? 0,
     };
@@ -91,7 +118,7 @@ export const createLayerRenderer = ({
       layout: pipelineLayout,
       vertex: { module: module_, entryPoint: "vertex", buffers },
       primitive: { topology },
-      depthStencil: { ...depthStencil(), depthWriteEnabled: true },
+      depthStencil: pickDepthStencil(),
       fragment: {
         module: module_,
         entryPoint: "pick",
@@ -105,18 +132,23 @@ export const createLayerRenderer = ({
     });
   });
 
-  const execute =
-    (pipeline: Signal<GPURenderPipeline | undefined>) =>
-    (pass: GPURenderPassEncoder) => {
-      const pipeline_ = pipeline();
-      if (!pipeline_) return;
-      pass.setPipeline(pipeline_);
-      pass.setBindGroup(1, bindGroup());
-      draw(pass);
-    };
+  const render = (pass: GPURenderPassEncoder) => {
+    const pipeline_ = pipeline();
+    if (!pipeline_) return;
+    pass.setPipeline(pipeline_);
+    pass.setBindGroup(1, bindGroup());
+    if (stencilId !== undefined && resolve(overdraw) === false)
+      pass.setStencilReference(stencilId);
+    draw(pass);
+  };
 
-  const render = execute(pipeline);
-  const pick = execute(pickPipeline);
+  const pick = (pass: GPURenderPassEncoder) => {
+    const pipeline_ = pickPipeline();
+    if (!pipeline_) return;
+    pass.setPipeline(pipeline_);
+    pass.setBindGroup(1, bindGroup());
+    draw(pass);
+  };
 
   return { render, pick };
 };

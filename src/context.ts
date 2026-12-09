@@ -3,6 +3,7 @@ import type { MaybeSignal } from "signaloits";
 
 import type { Vec2, View } from "./model";
 import { createPickRegistry } from "./pick-registry";
+import { createStencilRegistry } from "./stencil-registry";
 import { createTextureLoader } from "./texture-loader";
 
 export type Context = Awaited<ReturnType<typeof createContext>>;
@@ -46,6 +47,7 @@ export const createContext = (
 
   const textureLoader = createTextureLoader({ device });
   const pickRegistry = createPickRegistry();
+  const stencilRegistry = createStencilRegistry();
 
   return {
     device,
@@ -58,5 +60,6 @@ export const createContext = (
     sampleCount,
     textureLoader,
     pickRegistry,
+    stencilRegistry,
   };
 };

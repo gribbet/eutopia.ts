@@ -22,7 +22,7 @@ export const createRenderer = (context: Context) => {
     createTexture(device, {
       size: [...textureSize()],
       sampleCount,
-      format: "depth24plus",
+      format: "depth24plus-stencil8",
       usage: GPUTextureUsage.RENDER_ATTACHMENT,
     }),
   );
@@ -49,6 +49,9 @@ export const createRenderer = (context: Context) => {
         depthLoadOp: "clear",
         depthStoreOp: "discard",
         depthClearValue: 1.0,
+        stencilLoadOp: "clear",
+        stencilStoreOp: "discard",
+        stencilClearValue: 0,
       },
     });
 
