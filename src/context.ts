@@ -1,6 +1,7 @@
 import { $, defer, signal } from "signaloits";
+import type { MaybeSignal } from "signaloits";
 
-import type { Vec2 } from "./model";
+import type { Vec2, View } from "./model";
 import { createPickRegistry } from "./pick-registry";
 import { createTextureLoader } from "./texture-loader";
 
@@ -9,6 +10,7 @@ export type Context = Awaited<ReturnType<typeof createContext>>;
 export const createContext = (
   element: HTMLCanvasElement,
   device: GPUDevice,
+  view: MaybeSignal<View>,
 ) => {
   const sampleCount = 4;
 
@@ -49,6 +51,7 @@ export const createContext = (
     device,
     context,
     format,
+    view,
     size,
     textureSize,
     devicePixelRatio,

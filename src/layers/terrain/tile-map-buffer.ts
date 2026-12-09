@@ -1,4 +1,4 @@
-import { createBuffer, createDataBuffer } from "../../buffer";
+import { createDataBuffer } from "../../buffer";
 import type { Vec3 } from "../../model";
 
 export type TileMapBuffer = ReturnType<typeof createTileMapBuffer>;
@@ -20,22 +20,23 @@ export const createTileMapBuffer = (device: GPUDevice) => {
     return x === 0xffffffff ? undefined : { xyz: [x, y, z] as Vec3, index };
   };
 
+  let dirty = false;
+
   const clearEntry = (i: number) => {
     data.set([0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff], i * 4);
+    dirty = true;
   };
 
   const setEntry = (i: number, xyz: Vec3, index: number) => {
     data.set([...xyz, index], i * 4);
+    dirty = true;
   };
 
-  const stagingBuffer = createBuffer(device, {
-    size: data.byteLength,
-    usage: GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST,
-  });
-
-  const update = (encoder: GPUCommandEncoder) => {
-    device.queue.writeBuffer(stagingBuffer, 0, data);
-    encoder.copyBufferToBuffer(stagingBuffer, 0, buffer, 0, buffer.size);
+  const update = () => {
+    if (!dirty) return false;
+    dirty = false;
+    device.queue.writeBuffer(buffer, 0, data);
+    return true;
   };
 
   const clear = (xyz: Vec3) => set(xyz, -1);

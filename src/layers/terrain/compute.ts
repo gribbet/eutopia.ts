@@ -169,5 +169,8 @@ export const createComputePipeline = ({
   return {
     compute,
     read,
+    get reading() {
+      return reading;
+    },
   };
 };

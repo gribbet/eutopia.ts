@@ -1,4 +1,4 @@
-import { $, resolve } from "signaloits";
+import { $, effect, resolve } from "signaloits";
 
 import { createDataBuffer } from "../../buffer";
 import { createLayerType } from "../../common";
@@ -21,7 +21,7 @@ export type TerrainProps = PickHandlers &
 
 export const terrain = createLayerType<TerrainProps>(
   (context, { imageryUrl, elevationUrl, pickable = true, ...props }) => {
-    const { device, pickRegistry, devicePixelRatio } = context;
+    const { device, pickRegistry, devicePixelRatio, size, view } = context;
 
     const maxTiles = 1024;
     const tilesBuffer = createDataBuffer(
@@ -90,19 +90,27 @@ export const terrain = createLayerType<TerrainProps>(
       ...props,
     });
 
-    let skipCompute = true;
+    let dirty = true;
+    let computed = false;
+
+    effect(() => {
+      resolve(view);
+      size();
+      imageryTextures();
+      elevationTextures();
+      dirty = true;
+    });
+
     const compute = (pass: GPUComputePassEncoder) => {
-      skipCompute = !skipCompute;
-      if (skipCompute) return;
+      if (!dirty) return;
+      dirty = false;
+      computed = true;
       computePipeline.compute(pass);
     };
 
-    let oddFrame = true;
     const update = (encoder: GPUCommandEncoder) => {
-      oddFrame = !oddFrame;
-      if (oddFrame) return;
-      imageryMap.update(encoder);
-      elevationMap.update(encoder);
+      if (imageryMap.update()) dirty = true;
+      if (elevationMap.update()) dirty = true;
       renderPipeline.update(encoder);
     };
 
@@ -111,7 +119,8 @@ export const terrain = createLayerType<TerrainProps>(
     const postFrame = () => void updateTiles();
 
     const updateTiles = async () => {
-      if (oddFrame) return;
+      if (!computed || computePipeline.reading) return;
+      computed = false;
       const tiles = await computePipeline.read();
       if (!tiles) return;
       elevation().ensure(tiles);

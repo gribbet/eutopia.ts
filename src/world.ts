@@ -30,7 +30,7 @@ export const createWorld = ({
   layers,
 }: WorldProperties) => {
   const world = root(dispose => {
-    const context = createContext(element, device);
+    const context = createContext(element, device, view);
     const { size, textureLoader, pickRegistry } = context;
 
     const renderer = createRenderer(context);
