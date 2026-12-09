@@ -70,7 +70,10 @@ export const createMipmapper = (device: GPUDevice) => {
     }
   };
 
-  const ready = () => pipeline() !== undefined;
-
-  return { generate, ready };
+  return {
+    generate,
+    get ready() {
+      return pipeline() !== undefined;
+    },
+  };
 };

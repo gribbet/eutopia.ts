@@ -70,7 +70,7 @@ type BackingStore = {
   readonly buffer: Signal<GPUBuffer>;
   markDirty(from: number, to: number): void;
   ensureCapacity(minByteLength: number): void;
-  flush(): void;
+  flush(): boolean;
 };
 
 type ItemWriterStore = Pick<BackingStore, "view" | "markDirty">;
@@ -156,7 +156,7 @@ const createBackingStore = (
   };
 
   const flush = () => {
-    if (dirtyFrom >= dirtyTo) return;
+    if (dirtyFrom >= dirtyTo) return false;
     device.queue.writeBuffer(
       gpu.buffer(),
       dirtyFrom,
@@ -166,6 +166,7 @@ const createBackingStore = (
     );
     dirtyFrom = Infinity;
     dirtyTo = 0;
+    return true;
   };
 
   return {
@@ -246,7 +247,7 @@ export const array = <S extends ElementShape>(element: S): ArrayShape<S> => ({
 
 type BufferBase = {
   readonly buffer: Signal<GPUBuffer>;
-  flush(): void;
+  flush(): boolean;
 };
 
 export type ValueBuffer<T> = BufferBase & {
@@ -323,7 +324,7 @@ type ArrayResult<TItem> = {
   readonly items: TItem[];
   readonly buffer: Signal<GPUBuffer>;
   resize(n: number): void;
-  flush(): void;
+  flush(): boolean;
 };
 
 const createArrayCore = <TItem>(
@@ -435,7 +436,7 @@ export type SlotAllocator<S extends StructFields> = {
   readonly count: Signal<number>;
   readonly buffer: Signal<GPUBuffer>;
   allocate(): [item: StructView<S>, release: () => void];
-  flush(): void;
+  flush(): boolean;
 };
 
 export const createSlotAllocator = <S extends StructFields>(
