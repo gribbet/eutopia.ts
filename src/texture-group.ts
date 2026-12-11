@@ -1,12 +1,19 @@
-import { defer, signal } from "signaloits";
+import { $, defer, resolve, signal } from "signaloits";
+import type { MaybeSignal } from "signaloits";
 
 import { mipLevelCount, tileTextureLayers } from "./configuration";
 import type { Context } from "./context";
 import { createLru } from "./lru";
+import type { Vec2 } from "./model";
 import { createTexture } from "./texture";
 import type { TextureImage } from "./texture-loader";
 
 const retryDelay = 5_000;
+
+type TextureEntry = {
+  index: number;
+  size: Vec2;
+};
 
 export const createTextureGroup = ({
   context,
@@ -42,6 +49,9 @@ export const createTextureGroup = ({
     });
 
   const [texture, setTexture] = signal<GPUTexture>(createGroupTexture(8, 8));
+  const [entries, setEntries] = signal<
+    Record<string, TextureEntry | undefined>
+  >({});
 
   const available = new Set(Array.from({ length: layers }, (_, i) => i));
 
@@ -64,7 +74,11 @@ export const createTextureGroup = ({
     onEvict: (key, { index, cancel }) => {
       cancel?.();
       if (index === undefined) return;
-      if (!cancel) release(index);
+      if (!cancel) {
+        release(index);
+        const { [key]: _, ...rest } = entries();
+        setEntries(rest);
+      }
       onEvict?.(key, index);
     },
   });
@@ -116,6 +130,7 @@ export const createTextureGroup = ({
       signal.throwIfAborted();
 
       mapping.set(key, { index });
+      setEntries(_ => ({ ..._, [key]: { index, size: [width, height] } }));
       onLoad?.(key, index, width, height);
     } catch (error) {
       release(index);
@@ -162,12 +177,28 @@ export const createTextureGroup = ({
     void doLoad(key, index, signal);
   };
 
+  const get = (key: MaybeSignal<string | undefined>) => {
+    let previous: string | undefined;
+    return $(() => {
+      const target = resolve(key);
+      if (!target) return (previous = undefined);
+      const all = entries();
+      const current = all[target];
+      if (current) {
+        previous = target;
+        return current;
+      }
+      return previous ? all[previous] : undefined;
+    });
+  };
+
   defer(() => {
     mapping.clear();
   });
 
   return {
     ensure,
+    get,
     texture,
   };
 };

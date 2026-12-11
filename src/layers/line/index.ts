@@ -1,9 +1,9 @@
-import { $, effect, map, resolve, signal } from "signaloits";
+import { $, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLayerType, loadShader } from "../../common";
 import { lngLatDistance } from "../../math";
-import type { Vec2, Vec3, Vec4 } from "../../model";
+import type { Vec3, Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
 import {
   array,
@@ -35,8 +35,6 @@ export type Line = PickHandlers & {
 export type LineProps = CommonLayerProps & {
   lines: readonly Properties<Line>[];
 };
-
-type ImageMetadata = { index: number; size: Vec2 };
 
 export const line = createLayerType<LineProps>(
   (context, { lines, ...commonProps }) => {
@@ -80,23 +78,10 @@ export const line = createLayerType<LineProps>(
       },
     );
 
-    const [imageMetadata, setImageMetadata] = signal<
-      Record<string, ImageMetadata | undefined>
-    >({});
-
     const textureGroup = createTextureGroup({
       context,
       mipmap: false,
       load: async (url, signal) => [await loadTextureImage(url, signal)],
-      onLoad: (url, index, width, height) =>
-        setImageMetadata({
-          ...imageMetadata(),
-          [url]: { index, size: [width, height] },
-        }),
-      onEvict: url => {
-        const { [url]: _, ...metadata } = imageMetadata();
-        setImageMetadata(metadata);
-      },
     });
 
     const shader = loadShader(new URL("./render.wgsl", import.meta.url));
@@ -170,10 +155,7 @@ export const line = createLayerType<LineProps>(
         outline,
         ...rest
       } = resolve(entry);
-      const metadata = $(() => {
-        const url = resolve(image);
-        return url ? imageMetadata()[url] : undefined;
-      });
+      const metadata = textureGroup.get(image);
       return {
         vertices,
         color,
@@ -196,7 +178,7 @@ export const line = createLayerType<LineProps>(
       _entries.forEach((entry, i) => {
         const item = lineStorage.value.items[i];
         if (!item) return;
-        const data = entry.metadata();
+        const { index = -1, size = [0, 0] } = entry.metadata() ?? {};
         const offset = resolve(entry.imageOffset) ?? 0;
         item.color = resolve(entry.color) ?? [1, 1, 1, 1];
         item.width = resolve(entry.width);
@@ -204,8 +186,8 @@ export const line = createLayerType<LineProps>(
         item.maxWidthPixels = resolve(entry.maxWidthPixels) ?? Infinity;
         item.pickId = entry.pickId();
         item.outline = resolve(entry.outline) ?? [0, 0, 0, 0];
-        item.texture = data?.index ?? -1;
-        item.textureSize = data?.size ?? [0, 0];
+        item.texture = index;
+        item.textureSize = size;
         item.imageSize = resolve(entry.imageSize) ?? 1000;
         item.imageOffset = ((offset % 1) + 1) % 1;
       });

@@ -1,4 +1,4 @@
-import { $, defer, effect, map, resolve, signal } from "signaloits";
+import { $, defer, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLayerType, loadShader } from "../common";
@@ -58,24 +58,9 @@ export const billboard = createLayerType<BillboardProps>(
       },
     );
 
-    const [imageMetadata, setImageMetadata] = signal<{
-      [url: string]:
-        | { index: number; width: number; height: number }
-        | undefined;
-    }>({});
-
     const textureGroup = createTextureGroup({
       context,
       load: async (url, signal) => [await loadTextureImage(url, signal)],
-      onLoad: (url, index, width, height) =>
-        setImageMetadata({
-          ...imageMetadata(),
-          [url]: { index, width, height },
-        }),
-      onEvict: url => {
-        const { [url]: _, ...metadata } = imageMetadata();
-        setImageMetadata(metadata);
-      },
     });
 
     const shader = loadShader(new URL("./billboard.wgsl", import.meta.url));
@@ -148,14 +133,14 @@ export const billboard = createLayerType<BillboardProps>(
         ...rest
       } = resolve(billboard);
 
-      const metadata = $(() => imageMetadata()[resolve(image)]);
+      const metadata = textureGroup.get(image);
       const pickId = pickRegistry.allocate(rest);
 
       effect(() => {
-        const data = metadata();
-        item.texture = data?.index ?? -1;
-        item.width = data?.width ?? 0;
-        item.height = data?.height ?? 0;
+        const { index = -1, size: [width, height] = [0, 0] } = metadata() ?? {};
+        item.texture = index;
+        item.width = width;
+        item.height = height;
       });
       effect(() => {
         item.pickId = pickId();
