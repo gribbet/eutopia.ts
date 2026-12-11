@@ -18,7 +18,7 @@ export type { Line, LineProps } from "./layers/line";
 export { object } from "./layers/object";
 export type { Instance, Mesh, ObjectProps, Vertex } from "./layers/object";
 export { polygon } from "./layers/polygon";
-export type { PolygonProps } from "./layers/polygon";
+export type { Polygon, PolygonProps } from "./layers/polygon";
 export { terrain } from "./layers/terrain";
 export type { TerrainProps } from "./layers/terrain";
 export { text } from "./layers/text";

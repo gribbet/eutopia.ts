@@ -1,4 +1,5 @@
-import { effect, resolve, signal } from "signaloits";
+import { $, map, resolve } from "signaloits";
+import type { Properties } from "signaloits";
 
 import { createLayer, createLayerType } from "../common";
 import type { Vec3, Vec4 } from "../model";
@@ -6,10 +7,14 @@ import type { PickHandlers } from "../pick-registry";
 import type { CommonLayerProps } from "./common";
 import { fill } from "./fill";
 
+export type Polygon = {
+  rings: readonly (readonly Vec3[])[]; // first ring is the exterior, subsequent rings are holes
+  color?: Vec4;
+};
+
 export type PolygonProps = PickHandlers &
   CommonLayerProps & {
-    rings: readonly (readonly Vec3[])[]; // first ring is the exterior, subsequent rings are holes
-    color: Vec4;
+    polygons: readonly Properties<Polygon>[];
   };
 
 const area = (p: readonly Vec3[]) =>
@@ -152,27 +157,45 @@ const earcut = (
 };
 
 export const polygon = createLayerType<PolygonProps>(
-  (context, { rings, color, ...props }) => {
-    const [fillVertices, setFillVertices] = signal<
-      { position: Vec3; color: Vec4 }[]
-    >([]);
-    const [indices, setIndices] = signal<number[]>([]);
+  (context, { polygons, ...props }) => {
+    const entries = map(polygons, entry => {
+      const { rings, color } = resolve(entry);
+      const triangulated = $(() => {
+        const [exterior = [], ...holes] = resolve(rings);
+        return {
+          vertices: [exterior, ...holes].flat(),
+          indices: earcut(exterior, holes),
+        };
+      });
+      return { triangulated, color };
+    });
 
-    effect(() => {
-      const _rings = resolve(rings);
-      const [exterior = [], ...holes] = _rings;
-      const _color = resolve(color);
+    const vertices = $(() =>
+      entries().flatMap(({ triangulated, color }) => {
+        const _color = resolve(color);
+        return triangulated().vertices.map(position => ({
+          position,
+          color: _color,
+        }));
+      }),
+    );
 
-      const allVerts: Vec3[] = [exterior, ...holes].flat();
-      setFillVertices(allVerts.map(position => ({ position, color: _color })));
-      setIndices(earcut(exterior, holes));
+    const indices = $(() => {
+      const out: number[] = [];
+      let offset = 0;
+      for (const { triangulated } of entries()) {
+        const { vertices, indices } = triangulated();
+        for (const index of indices) out.push(index + offset);
+        offset += vertices.length;
+      }
+      return out;
     });
 
     return createLayer(
       context,
       fill({
         ...props,
-        vertices: fillVertices,
+        vertices,
         indices,
       }),
     );
