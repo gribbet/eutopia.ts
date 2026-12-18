@@ -36,15 +36,30 @@ export const createLayer = (
   descriptor: LayerDescriptor,
 ): Layer => descriptor((factory, properties) => factory(context, properties));
 
+const shaderCache = new Map<string, Signal<string | undefined>>();
+
 export const loadShader = (url: URL): Signal<string | undefined> => {
+  const cachedShader = shaderCache.get(url.href);
+  if (cachedShader) return cachedShader;
+
   const [code, setCode] = signal<string | undefined>(undefined);
-  void fetch(url).then(async response => {
-    if (!response.ok)
-      throw new Error(
-        `Failed to load shader "${url}": ${response.status} ${response.statusText}`,
-      );
-    setCode(await response.text());
-  });
+  shaderCache.set(url.href, code);
+
+  const load = async () => {
+    try {
+      const response = await fetch(url);
+      if (!response.ok)
+        throw new Error(
+          `Failed to load shader "${url}": ${response.status} ${response.statusText}`,
+        );
+      setCode(await response.text());
+    } catch (error) {
+      shaderCache.delete(url.href);
+      throw error;
+    }
+  };
+  void load();
+
   return code;
 };
 
