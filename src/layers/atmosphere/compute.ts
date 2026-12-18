@@ -2,9 +2,9 @@ import { $ } from "signaloits";
 import type { Signal } from "signaloits";
 
 import { viewLayout } from "../../common";
+import type { Context } from "../../context";
 import { createComputePipelineAsync } from "../../pipeline";
 import { loadShaders } from "../../shader";
-import type { Context } from "../../context";
 
 export const createComputePipeline = ({
   context,

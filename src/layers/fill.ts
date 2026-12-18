@@ -1,10 +1,10 @@
 import { $, effect, resolve } from "signaloits";
 
 import { createLayerType } from "../common";
-import { loadShader } from "../shader";
 import { createImageTexture } from "../image-texture";
 import type { Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
+import { loadShader } from "../shader";
 import { array, buffer, position, struct, u32, vec2f, vec4f } from "../storage";
 import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";

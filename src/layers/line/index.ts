@@ -2,10 +2,10 @@ import { $, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLayerType } from "../../common";
-import { loadShader } from "../../shader";
 import { lngLatDistance } from "../../math";
 import type { Vec3, Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
+import { loadShader } from "../../shader";
 import {
   array,
   buffer,

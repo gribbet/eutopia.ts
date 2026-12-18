@@ -1,9 +1,9 @@
 import { $ } from "signaloits";
 
 import { alphaBlend } from "./common";
+import type { Context } from "./context";
 import { createRenderPipelineAsync } from "./pipeline";
 import { loadShader } from "./shader";
-import type { Context } from "./context";
 import { createTexture } from "./texture";
 
 const outlineTextureFormat: GPUTextureFormat = "rgba8unorm";

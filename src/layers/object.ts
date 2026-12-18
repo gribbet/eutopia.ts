@@ -3,10 +3,10 @@ import type { Properties } from "signaloits";
 
 import { createDataBuffer } from "../buffer";
 import { createLayerType } from "../common";
-import { loadShader } from "../shader";
 import { createImageTexture } from "../image-texture";
 import type { Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
+import { loadShader } from "../shader";
 import {
   createSlotAllocator,
   f32,

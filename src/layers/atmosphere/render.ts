@@ -1,8 +1,8 @@
 import { $ } from "signaloits";
 import type { Signal } from "signaloits";
 
-import { loadShaders } from "../../shader";
 import type { Context } from "../../context";
+import { loadShaders } from "../../shader";
 import { createLayerRenderer } from "../common";
 
 export const createRenderPipeline = ({
