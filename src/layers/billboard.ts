@@ -1,7 +1,8 @@
 import { $, defer, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
-import { createLayerType, loadShader } from "../common";
+import { createLayerType } from "../common";
+import { loadShader } from "../shader";
 import type { Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
 import {

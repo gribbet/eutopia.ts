@@ -1,7 +1,7 @@
 import { $ } from "signaloits";
 import type { Signal } from "signaloits";
 
-import { loadShaders } from "../../common";
+import { loadShaders } from "../../shader";
 import type { Context } from "../../context";
 import { createLayerRenderer } from "../common";
 

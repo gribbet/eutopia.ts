@@ -2,7 +2,7 @@ import type { MaybeSignal } from "signaloits";
 import { $, effect, resolve } from "signaloits";
 
 import { createDataBuffer } from "../../buffer";
-import { loadShader } from "../../common";
+import { loadShader } from "../../shader";
 import type { Context } from "../../context";
 import type { Vec4 } from "../../model";
 import { buffer, f32, struct, u32, vec4f } from "../../storage";

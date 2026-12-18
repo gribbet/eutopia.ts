@@ -1,7 +1,8 @@
 import { $ } from "signaloits";
 import type { Signal } from "signaloits";
 
-import { loadShaders, viewLayout } from "../../common";
+import { viewLayout } from "../../common";
+import { loadShaders } from "../../shader";
 import type { Context } from "../../context";
 
 export const createComputePipeline = ({

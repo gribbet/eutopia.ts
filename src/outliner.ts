@@ -1,6 +1,7 @@
 import { $ } from "signaloits";
 
-import { alphaBlend, loadShader } from "./common";
+import { alphaBlend } from "./common";
+import { loadShader } from "./shader";
 import type { Context } from "./context";
 import { createTexture } from "./texture";
 

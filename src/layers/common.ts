@@ -1,7 +1,8 @@
 import { $, resolve } from "signaloits";
 import type { Properties, Signal } from "signaloits";
 
-import { alphaBlend, loadShader, viewLayout } from "../common";
+import { alphaBlend, viewLayout } from "../common";
+import { loadShader } from "../shader";
 import type { Context } from "../context";
 
 export type CommonLayerProps = {

@@ -1,6 +1,6 @@
 import { $ } from "signaloits";
 
-import { loadShader } from "./common";
+import { loadShader } from "./shader";
 
 export const createMipmapper = (device: GPUDevice) => {
   const shader = loadShader(new URL("./mipmapper.wgsl", import.meta.url));

@@ -2,7 +2,8 @@ import { $ } from "signaloits";
 import type { Signal } from "signaloits";
 
 import { createBuffer, createDataBuffer } from "../../buffer";
-import { loadShaders, viewLayout } from "../../common";
+import { viewLayout } from "../../common";
+import { loadShaders } from "../../shader";
 
 export const createComputePipeline = ({
   device,
