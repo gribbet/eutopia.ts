@@ -2,9 +2,9 @@ import { limit } from "../common";
 import { createLru } from "../lru";
 
 const canvas = new OffscreenCanvas(1, 1);
-const context = canvas.getContext("2d");
+const context = canvas.getContext("2d", { willReadFrequently: true });
 const lru = createLru<string, Promise<string>>({ maxSize: 2048 });
-const acquire = limit(16);
+const acquire = limit(1);
 
 export const createTextImage = ({
   text,
