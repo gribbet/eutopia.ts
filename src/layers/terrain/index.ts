@@ -103,9 +103,9 @@ export const terrain = createLayerType<TerrainProps>(
 
     const compute = (pass: GPUComputePassEncoder) => {
       if (!dirty) return;
+      if (!computePipeline.compute(pass)) return;
       dirty = false;
       computed = true;
-      computePipeline.compute(pass);
     };
 
     const update = (encoder: GPUCommandEncoder) => {

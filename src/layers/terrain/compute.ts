@@ -133,10 +133,11 @@ export const createComputePipeline = ({
 
   const compute = (pass: GPUComputePassEncoder) => {
     const pipeline_ = pipeline();
-    if (!pipeline_) return;
+    if (!pipeline_) return false;
     pass.setPipeline(pipeline_);
     pass.setBindGroup(1, bindGroup());
     pass.dispatchWorkgroups(1);
+    return true;
   };
 
   const read = async () => {
