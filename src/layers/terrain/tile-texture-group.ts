@@ -1,6 +1,6 @@
 import { defer } from "signaloits";
 
-import { mipLevelCount } from "../../configuration";
+import { mipLevelCount, tileTextureSize } from "../../configuration";
 import type { Context } from "../../context";
 import { createLru } from "../../lru";
 import type { Vec3 } from "../../model";
@@ -14,6 +14,7 @@ export const createTileTextureGroup = ({
   context,
   map,
   urlPattern,
+  tileSize = tileTextureSize,
   initialDownsample = 0,
   maxZ = 22,
   mipmap = false,
@@ -21,12 +22,14 @@ export const createTileTextureGroup = ({
   context: Context;
   map: TileMapBuffer;
   urlPattern: string;
+  tileSize?: number;
   initialDownsample?: number;
   maxZ?: number;
   mipmap?: boolean;
 }) => {
   const textureGroup = createTextureGroup({
     context,
+    size: [tileSize, tileSize],
     mipmap,
     load: (key, signal) => {
       const tile = fromKey(Number(key));

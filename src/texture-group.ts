@@ -18,6 +18,7 @@ type TextureEntry = {
 export const createTextureGroup = ({
   context,
   layers = tileTextureLayers,
+  size = [8, 8],
   mipmap = true,
   load,
   onLoad,
@@ -25,6 +26,7 @@ export const createTextureGroup = ({
 }: {
   context: Context;
   layers?: number;
+  size?: Vec2;
   mipmap?: boolean;
   load: (key: string, signal: AbortSignal) => Promise<readonly TextureImage[]>;
   onLoad?: (key: string, index: number, width: number, height: number) => void;
@@ -48,7 +50,7 @@ export const createTextureGroup = ({
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
 
-  const [texture, setTexture] = signal<GPUTexture>(createGroupTexture(8, 8));
+  const [texture, setTexture] = signal<GPUTexture>(createGroupTexture(...size));
   const [entries, setEntries] = signal<
     Record<string, TextureEntry | undefined>
   >({});
