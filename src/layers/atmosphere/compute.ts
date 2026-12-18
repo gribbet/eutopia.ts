@@ -2,6 +2,7 @@ import { $ } from "signaloits";
 import type { Signal } from "signaloits";
 
 import { viewLayout } from "../../common";
+import { createComputePipelineAsync } from "../../pipeline";
 import { loadShaders } from "../../shader";
 import type { Context } from "../../context";
 
@@ -53,16 +54,16 @@ export const createComputePipeline = ({
     }),
   );
 
-  const pipeline = $(() => {
+  const pipeline = createComputePipelineAsync(device, () => {
     const code = shader();
     if (code === undefined) return undefined;
-    return device.createComputePipeline({
+    return {
       layout: pipelineLayout,
       compute: {
         module: device.createShaderModule({ code }),
         entryPoint: "compute",
       },
-    });
+    };
   });
 
   return (pass: GPUComputePassEncoder) => {

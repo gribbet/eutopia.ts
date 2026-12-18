@@ -1,6 +1,7 @@
 import { $ } from "signaloits";
 
 import { alphaBlend } from "./common";
+import { createRenderPipelineAsync } from "./pipeline";
 import { loadShader } from "./shader";
 import type { Context } from "./context";
 import { createTexture } from "./texture";
@@ -52,11 +53,11 @@ export const createOutliner = (context: Context) => {
     }),
   );
 
-  const pipeline = $(() => {
+  const pipeline = createRenderPipelineAsync(device, () => {
     const code = shader();
     if (code === undefined) return undefined;
     const module = device.createShaderModule({ code });
-    return device.createRenderPipeline({
+    return {
       layout: device.createPipelineLayout({
         bindGroupLayouts: [bindGroupLayout],
       }),
@@ -72,7 +73,7 @@ export const createOutliner = (context: Context) => {
           },
         ],
       },
-    });
+    };
   });
 
   const attachment = (): GPURenderPassColorAttachment => ({

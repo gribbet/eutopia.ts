@@ -2,6 +2,7 @@ import { $, resolve } from "signaloits";
 import type { Properties, Signal } from "signaloits";
 
 import { alphaBlend, viewLayout } from "../common";
+import { createRenderPipelineAsync } from "../pipeline";
 import { loadShader } from "../shader";
 import type { Context } from "../context";
 
@@ -85,10 +86,10 @@ export const createLayerRenderer = ({
     return device.createShaderModule({ code: commonCode + code });
   });
 
-  const pipeline = $(() => {
+  const pipeline = createRenderPipelineAsync(device, () => {
     const module_ = module();
     if (!module_) return undefined;
-    return device.createRenderPipeline({
+    return {
       layout: pipelineLayout,
       vertex: { module: module_, entryPoint: "vertex", buffers },
       primitive: { topology },
@@ -109,13 +110,13 @@ export const createLayerRenderer = ({
         ],
       },
       multisample: { count: sampleCount },
-    });
+    };
   });
 
-  const pickPipeline = $(() => {
+  const pickPipeline = createRenderPipelineAsync(device, () => {
     const module_ = module();
-    if (!module_) return;
-    return device.createRenderPipeline({
+    if (!module_) return undefined;
+    return {
       layout: pipelineLayout,
       vertex: { module: module_, entryPoint: "vertex", buffers },
       primitive: { topology },
@@ -130,7 +131,7 @@ export const createLayerRenderer = ({
         ],
       },
       multisample: { count: 1 },
-    });
+    };
   });
 
   const render = (pass: GPURenderPassEncoder) => {

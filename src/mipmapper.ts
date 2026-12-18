@@ -1,5 +1,6 @@
 import { $ } from "signaloits";
 
+import { createRenderPipelineAsync } from "./pipeline";
 import { loadShader } from "./shader";
 
 export const createMipmapper = (device: GPUDevice) => {
@@ -11,10 +12,10 @@ export const createMipmapper = (device: GPUDevice) => {
     return device.createShaderModule({ code });
   });
 
-  const pipeline = $(() => {
+  const pipeline = createRenderPipelineAsync(device, () => {
     const module_ = module();
-    if (!module_) return;
-    return device.createRenderPipeline({
+    if (!module_) return undefined;
+    return {
       layout: "auto",
       vertex: { module: module_, entryPoint: "vertex" },
       fragment: {
@@ -22,7 +23,7 @@ export const createMipmapper = (device: GPUDevice) => {
         entryPoint: "fragment",
         targets: [{ format: "rgba8unorm" }],
       },
-    });
+    };
   });
 
   const sampler = device.createSampler({

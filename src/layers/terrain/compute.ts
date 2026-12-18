@@ -3,6 +3,7 @@ import type { Signal } from "signaloits";
 
 import { createBuffer, createDataBuffer } from "../../buffer";
 import { viewLayout } from "../../common";
+import { createComputePipelineAsync } from "../../pipeline";
 import { loadShaders } from "../../shader";
 
 export const createComputePipeline = ({
@@ -73,20 +74,20 @@ export const createComputePipeline = ({
     bindGroupLayouts: [viewLayout(device), layout],
   });
 
-  const pipeline = $(() => {
+  const pipeline = createComputePipelineAsync(device, () => {
     const code = shader();
     if (code === undefined) return undefined;
     const module = device.createShaderModule({
       code,
     });
-    return device.createComputePipeline({
+    return {
       layout: pipelineLayout,
       compute: {
         module,
         entryPoint: "main",
         constants: { device_pixel_ratio: devicePixelRatio },
       },
-    });
+    };
   });
 
   const countReadBuffer = createDataBuffer(
