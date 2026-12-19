@@ -30,7 +30,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "signaloits": "^2.1.0",
+    "signaloits": "^2.1.2",
     "wgpu-matrix": "^3.4.2"
   },
   "devDependencies": {
