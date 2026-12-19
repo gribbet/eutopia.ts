@@ -27,29 +27,25 @@ fn tile_elevation(tile: vec3<u32>) -> f32 {
     }
     return elevation;
 }
-
-
-
-fn projectTile(tile: vec3<u32>) -> vec4<f32> {
+fn tile_local(tile: vec3<u32>) -> vec3<f32> {
     let shift = 31u - tile.z;
-    let x = tile.x << shift;
-    let y = tile.y << shift;
-    let elevation = tile_elevation(tile);
-    let position = Position(x, y, elevation);
-    let local = transform(position, view.center, view.projection);
-    let value = view.projection * vec4<f32>(local, 1.0);
-    return value;
+    let position = Position(tile.x << shift, tile.y << shift, tile_elevation(tile));
+    return transform(position, view.center, view.projection);
 }
 
 fn screen(v: vec4<f32>) -> vec2<f32> {
     return v.xy / v.w;
 }
 
-
 @compute @workgroup_size(1)
 fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let subdivide_pixel_threshold = tile_split_threshold(imagery_textures);
     let pixel_scale = max(round(view.screen_size * device_pixel_ratio), vec2<f32>(1.0)) * 0.5;
+    let spherical = view.distance >= SPHERICAL_DISTANCE;
+    let sphere_offset = vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
+    let forward = vec3<f32>(view.projection[0][3], view.projection[1][3], view.projection[2][3]);
+    let camera = -forward * view.projection[3][3] + sphere_offset;
+
     var stack: array<vec3<u32>, 256>;
     var index = 1u;
     var total = 0u;
@@ -66,10 +62,25 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
         let shift = 31u - z;
         let inside = (view.center.x >> shift) == x && (view.center.y >> shift) == y;
 
-        let c1 = projectTile(tile);
-        let c2 = projectTile(vec3<u32>(x + 1, y, z));
-        let c3 = projectTile(vec3<u32>(x, y + 1, z));
-        let c4 = projectTile(vec3<u32>(x + 1, y + 1, z));
+        let l1 = tile_local(tile);
+        let l2 = tile_local(vec3<u32>(x + 1, y, z));
+        let l3 = tile_local(vec3<u32>(x, y + 1, z));
+        let l4 = tile_local(vec3<u32>(x + 1, y + 1, z));
+
+        let facing = vec4<f32>(
+            dot(l1 + sphere_offset, camera),
+            dot(l2 + sphere_offset, camera),
+            dot(l3 + sphere_offset, camera),
+            dot(l4 + sphere_offset, camera),
+        );
+        if !inside && spherical && z >= 2u && all(facing < vec4(0.0)) {
+            continue;
+        }
+
+        let c1 = view.projection * vec4<f32>(l1, 1.0);
+        let c2 = view.projection * vec4<f32>(l2, 1.0);
+        let c3 = view.projection * vec4<f32>(l3, 1.0);
+        let c4 = view.projection * vec4<f32>(l4, 1.0);
 
         let cx = vec4<f32>(c1.x, c2.x, c3.x, c4.x);
         let cy = vec4<f32>(c1.y, c2.y, c3.y, c4.y);
@@ -82,7 +93,7 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
         }
 
         var subdivide = false;
-        if z < 3 || any(cw <= vec4(0.0)) || any(cz <= vec4(0.0)) {
+        if z < 2 || any(cw <= vec4(0.0)) || any(cz <= vec4(0.0)) {
             subdivide = true;
         } else {
             let n1 = screen(c1);
