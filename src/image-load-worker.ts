@@ -28,15 +28,10 @@ const onMessage = async (event: MessageEvent) => {
       }
       const blob = await response.blob();
       signal.throwIfAborted();
-      const image = await createImageBitmap(blob);
-      try {
-        signal.throwIfAborted();
-        // @ts-expect-error Worker transfer-list overload is absent from the DOM types.
-        postMessage({ url, image }, [image]);
-      } catch (error) {
-        image.close();
-        throw error;
-      }
+      const bitmap = await createImageBitmap(blob);
+      const image = extractPixels(bitmap, signal);
+      // @ts-expect-error Worker transfer-list overload is absent from the DOM types.
+      postMessage({ url, image }, [image.data.buffer]);
     } catch {
       if (signal.aborted) return;
       postMessage({ url, image: undefined });
@@ -47,3 +42,26 @@ const onMessage = async (event: MessageEvent) => {
 };
 
 addEventListener("message", event => void onMessage(event));
+
+const canvas = new OffscreenCanvas(1, 1);
+const context = canvas.getContext("2d", { willReadFrequently: true });
+
+const extractPixels = (bitmap: ImageBitmap, signal: AbortSignal) => {
+  const { width, height } = bitmap;
+  try {
+    signal.throwIfAborted();
+    if (!context) throw new Error("No 2D context");
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    context.clearRect(0, 0, width, height);
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, width, height);
+    return {
+      type: "image" as const,
+      data,
+      size: [width, height] as [number, number],
+    };
+  } finally {
+    bitmap.close();
+  }
+};

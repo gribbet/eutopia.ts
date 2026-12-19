@@ -1,9 +1,9 @@
 import { $, defer, effect, resolve, signal } from "signaloits";
 import type { MaybeSignal, Signal } from "signaloits";
 
+import { loadImage } from "./image-load";
+import type { TextureImage } from "./image-load";
 import { createTexture } from "./texture";
-import { loadTextureImage } from "./texture-loader";
-import type { TextureImage } from "./texture-loader";
 
 export const createImageTexture = ({
   device,
@@ -35,7 +35,7 @@ export const createImageTexture = ({
     }
 
     const {
-      image: bitmap,
+      data,
       size: [width, height],
     } = current;
     const nextTexture = createTexture(device, {
@@ -46,17 +46,18 @@ export const createImageTexture = ({
         GPUTextureUsage.COPY_DST |
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
-    device.queue.copyExternalImageToTexture(
-      { source: bitmap },
+    device.queue.writeTexture(
       { texture: nextTexture },
+      data,
+      { bytesPerRow: width * 4, rowsPerImage: height },
       [width, height],
     );
     return nextTexture;
   });
 
-  const loadImage = async (url: string, signal: AbortSignal) => {
+  const load = async (url: string, signal: AbortSignal) => {
     try {
-      const loaded = await loadTextureImage(url, signal);
+      const loaded = await loadImage(url, signal);
       if (signal.aborted) return;
       setSource(loaded);
     } catch (error) {
@@ -73,7 +74,7 @@ export const createImageTexture = ({
     }
     const abortController = new AbortController();
     defer(() => abortController.abort());
-    void loadImage(url, abortController.signal);
+    void load(url, abortController.signal);
   });
 
   return imageTexture;

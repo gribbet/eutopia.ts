@@ -1,3 +1,9 @@
+export type TextureImage = {
+  type: "image";
+  data: Uint8ClampedArray<ArrayBuffer>;
+  size: [width: number, height: number];
+};
+
 const worker = new Worker(new URL("./image-load-worker.js", import.meta.url), {
   type: "module",
 });
@@ -21,13 +27,13 @@ export const loadImage = (url: string, signal?: AbortSignal) => {
 };
 
 const createImageLoad = (url: string) => {
-  const { promise, resolve, reject } = Promise.withResolvers<ImageBitmap>();
+  const { promise, resolve, reject } = Promise.withResolvers<TextureImage>();
   const abortController = new AbortController();
   let complete = false;
 
   const handler = ({
     data,
-  }: MessageEvent<{ url: string; image?: ImageBitmap }>) => {
+  }: MessageEvent<{ url: string; image?: TextureImage }>) => {
     if (url !== data.url) return;
     complete = true;
     loads.delete(url);

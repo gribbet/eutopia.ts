@@ -2,6 +2,7 @@ import { $, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLayerType } from "../../common";
+import { loadImage } from "../../image-load";
 import { lngLatDistance } from "../../math";
 import type { Vec3, Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
@@ -18,12 +19,8 @@ import {
   vec4f,
 } from "../../storage";
 import { createTextureGroup } from "../../texture-group";
-import { loadTextureImage } from "../../texture-loader";
 import { createLayerRenderer } from "../common";
 import type { CommonLayerProps } from "../common";
-
-const whiteImage =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=";
 
 export type Line = PickHandlers & {
   vertices: readonly Vec3[];
@@ -85,7 +82,7 @@ export const line = createLayerType<LineProps>(
     const textureGroup = createTextureGroup({
       context,
       mipmap: false,
-      load: async (url, signal) => [await loadTextureImage(url, signal)],
+      load: async (url, signal) => [await loadImage(url, signal)],
     });
 
     const shader = loadShader(new URL("./render.wgsl", import.meta.url));
@@ -146,6 +143,9 @@ export const line = createLayerType<LineProps>(
       },
     });
 
+    const whiteImage =
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=";
+
     const entries = map(lines, entry => {
       const {
         vertices,
@@ -159,7 +159,7 @@ export const line = createLayerType<LineProps>(
         outline,
         ...rest
       } = resolve(entry);
-      const metadata = textureGroup.get($(() => resolve(image) || whiteImage));
+      const metadata = textureGroup.get($(() => resolve(image) ?? whiteImage));
       return {
         vertices,
         color,
@@ -220,7 +220,7 @@ export const line = createLayerType<LineProps>(
 
     const update = () => {
       textureGroup.ensure([
-        ...new Set(resolve(lines).map(_ => resolve(_.image) || whiteImage)),
+        ...new Set(resolve(lines).map(_ => resolve(_.image) ?? whiteImage)),
       ]);
       vertexStorage.flush();
       lineStorage.flush();

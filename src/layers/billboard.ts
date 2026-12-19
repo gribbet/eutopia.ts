@@ -2,6 +2,7 @@ import { $, defer, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLayerType } from "../common";
+import { loadImage } from "../image-load";
 import type { Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
 import { loadShader } from "../shader";
@@ -16,7 +17,6 @@ import {
   vec4f,
 } from "../storage";
 import { createTextureGroup } from "../texture-group";
-import { loadTextureImage } from "../texture-loader";
 import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";
 
@@ -61,7 +61,7 @@ export const billboard = createLayerType<BillboardProps>(
 
     const textureGroup = createTextureGroup({
       context,
-      load: async (url, signal) => [await loadTextureImage(url, signal)],
+      load: async (url, signal) => [await loadImage(url, signal)],
     });
 
     const shader = loadShader(new URL("./billboard.wgsl", import.meta.url));

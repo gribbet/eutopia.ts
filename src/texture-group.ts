@@ -6,7 +6,7 @@ import type { Context } from "./context";
 import { createLru } from "./lru";
 import type { Vec2, Vec3 } from "./model";
 import { createTexture } from "./texture";
-import type { TextureImage } from "./texture-loader";
+import type { TextureSource } from "./texture-loader";
 
 export const createTextureGroup = ({
   context,
@@ -21,7 +21,7 @@ export const createTextureGroup = ({
   layers?: number;
   size?: Vec2;
   mipmap?: boolean;
-  load: (key: string, signal: AbortSignal) => Promise<readonly TextureImage[]>;
+  load: (key: string, signal: AbortSignal) => Promise<readonly TextureSource[]>;
   onLoad?: (key: string, index: number, width: number, height: number) => void;
   onEvict?: (key: string, index: number) => void;
 }) => {
@@ -40,6 +40,7 @@ export const createTextureGroup = ({
         : 1,
       usage:
         GPUTextureUsage.TEXTURE_BINDING |
+        GPUTextureUsage.COPY_SRC |
         GPUTextureUsage.COPY_DST |
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
@@ -70,6 +71,7 @@ export const createTextureGroup = ({
       index?: number;
       cancel?: () => void;
       failed?: number;
+      ready?: Promise<number | undefined>;
     };
     const mapping = createLru<string, Entry>({
       maxSize: layers,
@@ -104,7 +106,11 @@ export const createTextureGroup = ({
     return true;
   };
 
-  const doLoad = async (key: string, index: number, signal: AbortSignal) => {
+  const doLoad = async (
+    key: string,
+    index: number,
+    signal: AbortSignal,
+  ): Promise<number | undefined> => {
     const { mapping, release } = untrack(cache);
     try {
       const source = await load(key, signal);
@@ -116,7 +122,7 @@ export const createTextureGroup = ({
 
       if (ensureSize(width, height)) {
         ensureOne(key);
-        return;
+        return undefined;
       }
 
       const target = texture();
@@ -139,13 +145,15 @@ export const createTextureGroup = ({
       mapping.set(key, { index });
       setEntries(_ => ({ ..._, [key]: { index, size: [width, height] } }));
       onLoad?.(key, index, width, height);
+      return index;
     } catch (error) {
       release(index);
-      if (signal.aborted) return;
+      if (signal.aborted) return undefined;
 
       const retryDelay = 5_000;
       mapping.set(key, { failed: Date.now() + retryDelay });
       console.warn("Failed to load texture", error);
+      return undefined;
     }
   };
 
@@ -183,9 +191,7 @@ export const createTextureGroup = ({
       mapping.delete(key);
     };
 
-    mapping.set(key, { index, cancel });
-
-    void doLoad(key, index, signal);
+    mapping.set(key, { index, cancel, ready: doLoad(key, index, signal) });
   };
 
   const get = (key: MaybeSignal<string | undefined>) => {
@@ -203,9 +209,13 @@ export const createTextureGroup = ({
     });
   };
 
+  const waitFor = async (key: string) =>
+    untrack(entries)[key]?.index ?? untrack(cache).mapping.get(key)?.ready;
+
   return {
     ensure,
     get,
+    waitFor,
     texture,
   };
 };
