@@ -1,4 +1,4 @@
-import { $, defer, resolve, signal } from "signaloits";
+import { $, defer, resolve, signal, untrack } from "signaloits";
 import type { MaybeSignal } from "signaloits";
 
 import { mipLevelCount, tileTextureLayers } from "./configuration";
@@ -50,7 +50,8 @@ export const createTextureGroup = ({
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
 
-  const [texture, setTexture] = signal<GPUTexture>(createGroupTexture(...size));
+  const [textureSize, setTextureSize] = signal<Vec2>(size);
+  const texture = $(() => createGroupTexture(...textureSize()));
   const [entries, setEntries] = signal<
     Record<string, TextureEntry | undefined>
   >({});
@@ -87,11 +88,11 @@ export const createTextureGroup = ({
 
   const reset = (width: number, height: number) => {
     mapping.clear();
-    setTexture(createGroupTexture(width, height));
+    setTextureSize([width, height]);
   };
 
   const ensureSize = (w: number, h: number) => {
-    const { width, height } = texture();
+    const [width, height] = untrack(textureSize);
     if (w > width || h > height) {
       reset(Math.max(w, width), Math.max(h, height));
       return true;
