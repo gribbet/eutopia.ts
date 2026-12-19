@@ -1,4 +1,4 @@
-import { tileTextureLayers } from "./configuration";
+import { imageryTextureLayers } from "./configuration";
 
 export const createDevice = async () => {
   const { gpu } = navigator;
@@ -6,6 +6,6 @@ export const createDevice = async () => {
   if (!adapter) throw new Error("No WebGPU adapter found");
 
   return await adapter.requestDevice({
-    requiredLimits: { maxTextureArrayLayers: tileTextureLayers },
+    requiredLimits: { maxTextureArrayLayers: imageryTextureLayers },
   });
 };

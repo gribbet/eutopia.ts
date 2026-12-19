@@ -1,7 +1,7 @@
 import { $, defer, resolve, signal, untrack } from "signaloits";
 import type { MaybeSignal } from "signaloits";
 
-import { mipLevelCount, tileTextureLayers } from "./configuration";
+import { mipLevelCount } from "./configuration";
 import type { Context } from "./context";
 import { createLru } from "./lru";
 import type { Vec2 } from "./model";
@@ -17,7 +17,7 @@ type TextureEntry = {
 
 export const createTextureGroup = ({
   context,
-  layers = tileTextureLayers,
+  layers = 64,
   size = [8, 8],
   mipmap = true,
   load,

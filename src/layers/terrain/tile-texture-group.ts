@@ -14,6 +14,7 @@ export const createTileTextureGroup = ({
   context,
   map,
   urlPattern,
+  layers,
   tileSize = tileTextureSize,
   initialDownsample = 0,
   maxZ = 22,
@@ -22,6 +23,7 @@ export const createTileTextureGroup = ({
   context: Context;
   map: TileMapBuffer;
   urlPattern: string;
+  layers?: number;
   tileSize?: number;
   initialDownsample?: number;
   maxZ?: number;
@@ -29,6 +31,7 @@ export const createTileTextureGroup = ({
 }) => {
   const textureGroup = createTextureGroup({
     context,
+    layers,
     size: [tileSize, tileSize],
     mipmap,
     load: (key, signal) => {
@@ -42,7 +45,7 @@ export const createTileTextureGroup = ({
   });
   const { texture } = textureGroup;
   const images = createLru<string, TextureImage>({
-    maxSize: 1024,
+    maxSize: mipmap ? 128 : 32,
     onEvict: (_url, { image }) => image.close(),
   });
   defer(() => images.clear());

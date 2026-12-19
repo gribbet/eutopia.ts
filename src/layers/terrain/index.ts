@@ -2,7 +2,11 @@ import { $, effect, resolve } from "signaloits";
 
 import { createDataBuffer } from "../../buffer";
 import { createLayerType } from "../../common";
-import { terrainDownsample } from "../../configuration";
+import {
+  elevationTextureLayers,
+  imageryTextureLayers,
+  terrainDownsample,
+} from "../../configuration";
 import type { Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
 import type { CommonLayerProps } from "../common";
@@ -43,6 +47,7 @@ export const terrain = createLayerType<TerrainProps>(
         context,
         map: imageryMap,
         urlPattern: resolve(imageryUrl),
+        layers: imageryTextureLayers,
         mipmap: true,
       });
       imagery.ensure([[0, 0, 0]]);
@@ -58,6 +63,7 @@ export const terrain = createLayerType<TerrainProps>(
         context,
         map: elevationMap,
         urlPattern: resolve(elevationUrl),
+        layers: elevationTextureLayers,
         initialDownsample: terrainDownsample,
       }),
     );
