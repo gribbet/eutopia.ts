@@ -4,7 +4,7 @@ import type { MaybeSignal } from "signaloits";
 import { mipLevelCount } from "./configuration";
 import type { Context } from "./context";
 import { createLru } from "./lru";
-import type { Vec2 } from "./model";
+import type { Vec2, Vec3 } from "./model";
 import { createTexture } from "./texture";
 import type { TextureImage } from "./texture-loader";
 
@@ -13,6 +13,12 @@ const retryDelay = 5_000;
 type TextureEntry = {
   index: number;
   size: Vec2;
+};
+
+type CacheEntry = {
+  index?: number;
+  cancel?: () => void;
+  failed?: number;
 };
 
 export const createTextureGroup = ({
@@ -33,8 +39,10 @@ export const createTextureGroup = ({
   onEvict?: (key: string, index: number) => void;
 }) => {
   const { device, textureLoader } = context;
+  const maxLayers = Math.min(layers, device.limits.maxTextureArrayLayers);
+  const initialLayers = Math.min(4, maxLayers);
 
-  const createGroupTexture = (width: number, height: number) =>
+  const createGroupTexture = (width: number, height: number, layers: number) =>
     createTexture(device, {
       size: [width, height, layers],
       format: "rgba8unorm",
@@ -50,57 +58,57 @@ export const createTextureGroup = ({
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
 
-  const [textureSize, setTextureSize] = signal<Vec2>(size);
-  const texture = $(() => createGroupTexture(...textureSize()));
+  const [extent, setExtent] = signal<Vec3>([...size, initialLayers]);
+  const texture = $(() => createGroupTexture(...extent()));
   const [entries, setEntries] = signal<
     Record<string, TextureEntry | undefined>
   >({});
 
-  const available = new Set(Array.from({ length: layers }, (_, i) => i));
-
-  const acquire = () => {
-    const { done, value } = available.values().next();
-    if (done) return undefined;
-    available.delete(value);
-    return value;
-  };
-
-  const release = (index: number) => available.add(index);
-
-  type Entry = {
-    index?: number;
-    cancel?: () => void;
-    failed?: number;
-  };
-  const mapping = createLru<string, Entry>({
-    maxSize: layers,
-    onEvict: (key, { index, cancel }) => {
-      cancel?.();
-      if (index === undefined) return;
-      if (!cancel) {
-        release(index);
-        const { [key]: _, ...rest } = entries();
-        setEntries(rest);
-      }
-      onEvict?.(key, index);
-    },
+  const cache = $(() => {
+    const [, , layers] = extent();
+    const available = new Set(Array.from({ length: layers }, (_, i) => i));
+    const acquire = () => {
+      const { done, value } = available.values().next();
+      if (done) return undefined;
+      available.delete(value);
+      return value;
+    };
+    const release = (index: number) => available.add(index);
+    const mapping = createLru<string, CacheEntry>({
+      maxSize: layers,
+      onEvict: (key, { index, cancel }) => {
+        cancel?.();
+        if (index === undefined) return;
+        if (!cancel) {
+          release(index);
+          const { [key]: _, ...rest } = untrack(entries);
+          setEntries(rest);
+        }
+        onEvict?.(key, index);
+      },
+    });
+    defer(() => mapping.clear());
+    return { layers, mapping, acquire, release };
   });
 
-  const reset = (width: number, height: number) => {
-    mapping.clear();
-    setTextureSize([width, height]);
+  const ensureLayers = (required: number) => {
+    const [width, height, layers] = untrack(extent);
+    if (required <= layers || layers >= maxLayers) return;
+    let nextLayers = layers;
+    while (nextLayers < required && nextLayers < maxLayers)
+      nextLayers = Math.min(nextLayers * 2, maxLayers);
+    setExtent([width, height, nextLayers]);
   };
 
   const ensureSize = (w: number, h: number) => {
-    const [width, height] = untrack(textureSize);
-    if (w > width || h > height) {
-      reset(Math.max(w, width), Math.max(h, height));
-      return true;
-    }
-    return false;
+    const [width, height, layers] = untrack(extent);
+    if (w <= width && h <= height) return false;
+    setExtent([Math.max(w, width), Math.max(h, height), layers]);
+    return true;
   };
 
   const doLoad = async (key: string, index: number, signal: AbortSignal) => {
+    const { mapping, release } = untrack(cache);
     try {
       const source = await load(key, signal);
       signal.throwIfAborted();
@@ -110,7 +118,6 @@ export const createTextureGroup = ({
       const [width, height] = first.size;
 
       if (ensureSize(width, height)) {
-        release(index);
         ensureOne(key);
         return;
       }
@@ -145,9 +152,11 @@ export const createTextureGroup = ({
   };
 
   const ensure = (keys: readonly string[]) => {
+    ensureLayers(keys.length);
+    const { layers, mapping } = untrack(cache);
     const current = new Set(mapping.keys());
-    keys = [...new Set(keys)]
-      .sort((a, b) => Number(current.has(b)) - Number(current.has(a)))
+    keys = keys
+      .toSorted((a, b) => Number(current.has(b)) - Number(current.has(a)))
       .slice(0, layers);
     const requested = new Set(keys);
     mapping
@@ -158,6 +167,7 @@ export const createTextureGroup = ({
   };
 
   const ensureOne = (key: string) => {
+    const { acquire, mapping } = untrack(cache);
     const current = mapping.get(key);
     if (current?.failed && current.failed > Date.now()) return;
     if (current?.index !== undefined) return mapping.set(key, current);
@@ -194,10 +204,6 @@ export const createTextureGroup = ({
       return previous ? all[previous] : undefined;
     });
   };
-
-  defer(() => {
-    mapping.clear();
-  });
 
   return {
     ensure,

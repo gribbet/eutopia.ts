@@ -216,11 +216,13 @@ export const line = createLayerType<LineProps>(
     });
 
     const update = () => {
-      textureGroup.ensure(
-        resolve(lines)
-          .map(_ => resolve(_.image))
-          .filter((_): _ is string => !!_),
-      );
+      textureGroup.ensure([
+        ...new Set(
+          resolve(lines)
+            .map(_ => resolve(_.image))
+            .filter((_): _ is string => !!_),
+        ),
+      ]);
       vertexStorage.flush();
       lineStorage.flush();
     };

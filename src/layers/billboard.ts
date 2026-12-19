@@ -168,11 +168,13 @@ export const billboard = createLayerType<BillboardProps>(
     });
 
     const update = () => {
-      textureGroup.ensure(
-        resolve(billboards)
-          .map(_ => resolve(_.image))
-          .filter(_ => !!_),
-      );
+      textureGroup.ensure([
+        ...new Set(
+          resolve(billboards)
+            .map(_ => resolve(_.image))
+            .filter(_ => !!_),
+        ),
+      ]);
       slots.flush();
     };
 
