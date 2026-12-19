@@ -4,7 +4,7 @@ import type { Properties } from "signaloits";
 import { createLayerType } from "../../common";
 import { loadImage } from "../../image-load";
 import { lngLatDistance } from "../../math";
-import type { Vec3, Vec4 } from "../../model";
+import type { Vec2, Vec3, Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
 import { loadShader } from "../../shader";
 import {
@@ -36,6 +36,10 @@ export type Line = PickHandlers & {
 export type LineProps = CommonLayerProps & {
   lines: readonly Properties<Line>[];
 };
+
+const defaultColor: Vec4 = [1, 1, 1, 1];
+const defaultOutline: Vec4 = [0, 0, 0, 0];
+const defaultSize: Vec2 = [0, 0];
 
 export const line = createLayerType<LineProps>(
   (context, { lines, ...commonProps }) => {
@@ -182,14 +186,14 @@ export const line = createLayerType<LineProps>(
       _entries.forEach((entry, i) => {
         const item = lineStorage.value.items[i];
         if (!item) return;
-        const { index = -1, size = [0, 0] } = entry.metadata() ?? {};
+        const { index = -1, size = defaultSize } = entry.metadata() ?? {};
         const offset = resolve(entry.imageOffset) ?? 0;
-        item.color = resolve(entry.color) ?? [1, 1, 1, 1];
+        item.color = resolve(entry.color) ?? defaultColor;
         item.width = resolve(entry.width);
         item.minWidthPixels = resolve(entry.minWidthPixels) ?? 0;
         item.maxWidthPixels = resolve(entry.maxWidthPixels) ?? Infinity;
         item.pickId = entry.pickId();
-        item.outline = resolve(entry.outline) ?? [0, 0, 0, 0];
+        item.outline = resolve(entry.outline) ?? defaultOutline;
         item.texture = index;
         item.textureSize = size;
         item.imageSize = resolve(entry.imageSize) ?? 1000;
@@ -218,10 +222,12 @@ export const line = createLayerType<LineProps>(
       totalVertices = count;
     });
 
+    const images = $(() => [
+      ...new Set(resolve(lines).map(_ => resolve(_.image) ?? whiteImage)),
+    ]);
+
     const update = () => {
-      textureGroup.ensure([
-        ...new Set(resolve(lines).map(_ => resolve(_.image) ?? whiteImage)),
-      ]);
+      textureGroup.ensure(images());
       vertexStorage.flush();
       lineStorage.flush();
     };

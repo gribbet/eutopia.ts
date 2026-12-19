@@ -34,6 +34,10 @@ export type BillboardProps = CommonLayerProps & {
   billboards: readonly Properties<Billboard>[];
 };
 
+const defaultOffset: Vec2 = [0, 0];
+const defaultColor: Vec4 = [1, 1, 1, 1];
+const defaultOutline: Vec4 = [0, 0, 0, 0];
+
 export const billboard = createLayerType<BillboardProps>(
   (context, { billboards, ...commonProps }) => {
     const { device, pickRegistry } = context;
@@ -138,7 +142,8 @@ export const billboard = createLayerType<BillboardProps>(
       const pickId = pickRegistry.allocate(rest);
 
       effect(() => {
-        const { index = -1, size: [width, height] = [0, 0] } = metadata() ?? {};
+        const { index = -1, size: [width, height] = defaultOffset } =
+          metadata() ?? {};
         item.texture = index;
         item.width = width;
         item.height = height;
@@ -153,28 +158,30 @@ export const billboard = createLayerType<BillboardProps>(
         item.position = resolve(position);
       });
       effect(() => {
-        item.offset = resolve(offset) ?? [0, 0];
+        item.offset = resolve(offset) ?? defaultOffset;
       });
       effect(() => {
-        item.color = resolve(color) ?? [1, 1, 1, 1];
+        item.color = resolve(color) ?? defaultColor;
       });
       effect(() => {
         item.minScale = resolve(minScale) ?? -Infinity;
         item.maxScale = resolve(maxScale) ?? Infinity;
       });
       effect(() => {
-        item.outline = resolve(outline) ?? [0, 0, 0, 0];
+        item.outline = resolve(outline) ?? defaultOutline;
       });
     });
 
+    const images = $(() => [
+      ...new Set(
+        resolve(billboards)
+          .map(_ => resolve(_.image))
+          .filter(_ => !!_),
+      ),
+    ]);
+
     const update = () => {
-      textureGroup.ensure([
-        ...new Set(
-          resolve(billboards)
-            .map(_ => resolve(_.image))
-            .filter(_ => !!_),
-        ),
-      ]);
+      textureGroup.ensure(images());
       slots.flush();
     };
 

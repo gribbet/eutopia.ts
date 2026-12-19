@@ -46,6 +46,10 @@ export type ObjectProps = CommonLayerProps & {
   instances: readonly Properties<Instance>[];
 };
 
+const defaultOrientation: Vec4 = [0, 0, 0, 1];
+const defaultColor: Vec4 = [1, 1, 1, 1];
+const defaultOutline: Vec4 = [0, 0, 0, 0];
+
 export const object = createLayerType<ObjectProps>(
   (context, { mesh, instances, ...props }) => {
     const { device, pickRegistry } = context;
@@ -206,7 +210,7 @@ export const object = createLayerType<ObjectProps>(
         item.position = resolve(position);
       });
       effect(() => {
-        item.orientation = resolve(orientation) ?? [0, 0, 0, 1];
+        item.orientation = resolve(orientation) ?? defaultOrientation;
       });
       effect(() => {
         item.scale = resolve(scale) ?? 1;
@@ -214,13 +218,13 @@ export const object = createLayerType<ObjectProps>(
         item.maxScalePixels = resolve(maxScalePixels) ?? -1;
       });
       effect(() => {
-        item.color = resolve(color) ?? [1, 1, 1, 1];
+        item.color = resolve(color) ?? defaultColor;
       });
       effect(() => {
-        item.diffuse = resolve(diffuse) ?? [1, 1, 1, 1];
+        item.diffuse = resolve(diffuse) ?? defaultColor;
       });
       effect(() => {
-        item.outline = resolve(outline) ?? [0, 0, 0, 0];
+        item.outline = resolve(outline) ?? defaultOutline;
       });
     });
 

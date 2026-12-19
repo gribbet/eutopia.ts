@@ -22,6 +22,10 @@ export type FillProps = PickHandlers &
     image?: string;
   };
 
+const defaultColor: Vec4 = [1, 1, 1, 1];
+const defaultUv: Vec2 = [0, 0];
+const defaultOutline: Vec4 = [0, 0, 0, 0];
+
 export const fill = createLayerType<FillProps>(
   (context, { vertices, indices, image, outline, ...props }) => {
     const { device, pickRegistry } = context;
@@ -105,24 +109,30 @@ export const fill = createLayerType<FillProps>(
 
     effect(() => {
       const _vertices = resolve(vertices);
-      const _indices = resolve(indices);
-      const _outline = resolve(outline) ?? [0, 0, 0, 0];
-      indexCount = _indices.length;
+      const _outline = resolve(outline) ?? defaultOutline;
+      const _pickId = pickId();
 
       storage.value.resize(_vertices.length);
-      storage.value.items.forEach((item, i) => {
-        const v = _vertices[i];
-        if (!v) return;
+      const { items } = storage.value;
+      _vertices.forEach((v, i) => {
+        const item = items[i];
+        if (!item) return;
         item.position = v.position;
-        item.color = v.color ?? [1, 1, 1, 1];
-        item.uv = v.uv ?? [0, 0];
-        item.pickId = pickId();
+        item.color = v.color ?? defaultColor;
+        item.uv = v.uv ?? defaultUv;
+        item.pickId = _pickId;
         item.outline = _outline;
       });
+    });
+
+    effect(() => {
+      const _indices = resolve(indices);
+      indexCount = _indices.length;
 
       indexStorage.value.resize(_indices.length);
+      const { items } = indexStorage.value;
       _indices.forEach((v, i) => {
-        indexStorage.value.items[i] = v;
+        items[i] = v;
       });
     });
 
