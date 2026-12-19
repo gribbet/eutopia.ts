@@ -50,6 +50,7 @@ export const createContext = (
   const stencilRegistry = createStencilRegistry();
 
   return {
+    element,
     device,
     context,
     format,

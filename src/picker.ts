@@ -19,7 +19,7 @@ export const createPicker = (context: Context) => {
   const zReadOffset = readStride;
   const idReadOffset = readStride * 2;
 
-  const { device, textureSize, devicePixelRatio } = context;
+  const { element, device, textureSize } = context;
 
   const xyTexture = $(() =>
     createTexture(device, {
@@ -91,9 +91,12 @@ export const createPicker = (context: Context) => {
     if (!pending || reading) return;
     const [x, y] = pending.xy;
     const [width, height] = textureSize();
+    const { width: cssWidth, height: cssHeight } =
+      element.getBoundingClientRect();
+    if (cssWidth === 0 || cssHeight === 0) return;
     const origin: [number, number, number] = [
-      Math.min(Math.max(0, Math.floor(x * devicePixelRatio)), width - 1),
-      Math.min(Math.max(0, Math.floor(y * devicePixelRatio)), height - 1),
+      Math.min(Math.max(0, Math.floor((x / cssWidth) * width)), width - 1),
+      Math.min(Math.max(0, Math.floor((y / cssHeight) * height)), height - 1),
       0,
     ];
     const [ox, oy] = origin;
