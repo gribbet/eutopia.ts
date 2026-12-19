@@ -75,8 +75,10 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   let pending:
     | {
         xy: Vec2;
+        state: "queued" | "encoded" | "reading";
         promise: Promise<PickResult>;
         resolve: (result: PickResult) => void;
+        reject: (reason?: unknown) => void;
       }
     | undefined;
 
@@ -85,8 +87,8 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
       if (vec2Equal(pending.xy, xy)) return pending.promise;
       await pending.promise;
     }
-    const { promise, resolve } = Promise.withResolvers<PickResult>();
-    pending = { xy, promise, resolve };
+    const { promise, resolve, reject } = Promise.withResolvers<PickResult>();
+    pending = { xy, state: "queued", promise, resolve, reject };
     return promise;
   };
 
@@ -94,7 +96,7 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     encoder: GPUCommandEncoder,
     render: (_: GPURenderPassEncoder) => void,
   ) => {
-    if (!pending || reading) return;
+    if (pending?.state !== "queued") return;
     const [x, y] = pending.xy;
     const [width, height] = pixelSize();
     const { width: cssWidth, height: cssHeight } =
@@ -160,6 +162,7 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
       { buffer: readBuffer, offset: idReadOffset, bytesPerRow: readStride },
       [1, 1, 1],
     );
+    pending.state = "encoded";
   };
 
   const read = async () => {
@@ -182,14 +185,17 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     return { position, id };
   };
 
-  let reading = false;
   const update = async () => {
-    if (!pending || reading) return;
-    reading = true;
-    const result = await read();
-    reading = false;
-    pending.resolve(result);
-    pending = undefined;
+    if (pending?.state !== "encoded") return;
+    const current = pending;
+    current.state = "reading";
+    try {
+      current.resolve(await read());
+    } catch (error) {
+      current.reject(error);
+    } finally {
+      pending = undefined;
+    }
   };
 
   const postFrame = () => void update();
