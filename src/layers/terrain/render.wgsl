@@ -40,7 +40,7 @@ fn vertex(input: VertexIn) -> VertexOut {
     let skirt = select(0.0, -0.1 * tile_size * CIRCUMFERENCE / ONE, input.uvw.z > 0);
     let world = Position(xy.x, xy.y, alt + skirt);
     let local = transform(world, view.center, view.projection);
-    output.position = view.projection * vec4<f32>(local, 1.0);
+    output.position = clip_position(view.projection * vec4<f32>(local, 1.0));
     output.instance_index = input.instance_index;
     output.uv = uv;
     output.local = local;

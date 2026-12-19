@@ -166,7 +166,7 @@ fn vertex(
     let uv_v = f32(corner & 1u);
 
     var out: VertexOut;
-    out.position = clip_pos;
+    out.position = clip_position(clip_pos);
     out.color = line.color;
     out.uv = vec2<f32>(uv_u, uv_v);
     out.texture = line.texture;

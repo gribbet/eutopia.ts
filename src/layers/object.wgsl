@@ -92,7 +92,7 @@ fn vertex(
     let local = origin + basis * rotate_quat(position * s, instance.orientation);
 
     var output: Vertex;
-    output.position = view.projection * vec4(local, 1.0);
+    output.position = clip_position(view.projection * vec4(local, 1.0));
     output.color = color * instance.color;
     output.uv = uv;
     output.normal = basis * rotate_quat(normal, instance.orientation);

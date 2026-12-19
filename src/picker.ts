@@ -1,6 +1,5 @@
-import { $ } from "signaloits";
-
-import { createBuffer } from "./buffer";
+import { createBuffer, createDataBuffer } from "./buffer";
+import { viewLayout } from "./common";
 import type { Context } from "./context";
 import { lonLatFromMercator } from "./math";
 import type { Vec2, Vec3 } from "./model";
@@ -13,7 +12,7 @@ export type PickResult = {
   id: number;
 };
 
-export const createPicker = (context: Context) => {
+export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   const readStride = 256;
   const xyReadOffset = 0;
   const zReadOffset = readStride;
@@ -21,49 +20,56 @@ export const createPicker = (context: Context) => {
 
   const { element, device, textureSize } = context;
 
-  const xyTexture = $(() =>
-    createTexture(device, {
-      size: [...textureSize()],
-      format: "rg32uint",
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-    }),
-  );
+  const xyTexture = createTexture(device, {
+    size: [1, 1],
+    format: "rg32uint",
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+  });
 
-  const zTexture = $(() =>
-    createTexture(device, {
-      size: [...textureSize()],
-      format: "r32float",
-      usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-    }),
-  );
+  const zTexture = createTexture(device, {
+    size: [1, 1],
+    format: "r32float",
+    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+  });
 
-  const idTexture = $(() =>
-    createTexture(device, {
-      size: [...textureSize()],
-      format: "r32uint",
-      usage:
-        GPUTextureUsage.RENDER_ATTACHMENT |
-        GPUTextureUsage.COPY_SRC |
-        GPUTextureUsage.TEXTURE_BINDING,
-    }),
-  );
+  const idTexture = createTexture(device, {
+    size: [1, 1],
+    format: "r32uint",
+    usage:
+      GPUTextureUsage.RENDER_ATTACHMENT |
+      GPUTextureUsage.COPY_SRC |
+      GPUTextureUsage.TEXTURE_BINDING,
+  });
 
-  const depthTexture = $(() =>
-    createTexture(device, {
-      size: [...textureSize()],
-      format: "depth24plus",
-      usage: GPUTextureUsage.RENDER_ATTACHMENT,
-    }),
-  );
+  const depthTexture = createTexture(device, {
+    size: [1, 1],
+    format: "depth24plus",
+    usage: GPUTextureUsage.RENDER_ATTACHMENT,
+  });
 
-  const xyView = () => xyTexture().createView();
-  const zView = () => zTexture().createView();
-  const idView = () => idTexture().createView();
-  const depthView = () => depthTexture().createView();
+  const xyView = xyTexture.createView();
+  const zView = zTexture.createView();
+  const idView = idTexture.createView();
+  const depthView = depthTexture.createView();
 
   const readBuffer = createBuffer(device, {
     size: readStride * 3,
     usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+  });
+
+  const viewportData = new Float32Array([0, 0, 1, 1]);
+  const viewportBuffer = createDataBuffer(
+    device,
+    GPUBufferUsage.UNIFORM,
+    viewportData,
+  );
+
+  const bindGroup = device.createBindGroup({
+    layout: viewLayout(device),
+    entries: [
+      { binding: 0, resource: { buffer: viewBuffer } },
+      { binding: 1, resource: { buffer: viewportBuffer } },
+    ],
   });
 
   let pending:
@@ -94,54 +100,63 @@ export const createPicker = (context: Context) => {
     const { width: cssWidth, height: cssHeight } =
       element.getBoundingClientRect();
     if (cssWidth === 0 || cssHeight === 0) return;
-    const origin: [number, number, number] = [
-      Math.min(Math.max(0, Math.floor((x / cssWidth) * width)), width - 1),
-      Math.min(Math.max(0, Math.floor((y / cssHeight) * height)), height - 1),
-      0,
-    ];
-    const [ox, oy] = origin;
+    const ox = Math.min(
+      Math.max(0, Math.floor((x / cssWidth) * width)),
+      width - 1,
+    );
+    const oy = Math.min(
+      Math.max(0, Math.floor((y / cssHeight) * height)),
+      height - 1,
+    );
+    viewportData.set([
+      ((ox + 0.5) / width) * 2 - 1,
+      1 - ((oy + 0.5) / height) * 2,
+      width,
+      height,
+    ]);
+    device.queue.writeBuffer(viewportBuffer, 0, viewportData);
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
-          view: xyView(),
+          view: xyView,
           loadOp: "clear",
           storeOp: "store",
         },
         {
-          view: zView(),
+          view: zView,
           loadOp: "clear",
           storeOp: "store",
         },
         {
-          view: idView(),
+          view: idView,
           loadOp: "clear",
           storeOp: "store",
         },
       ],
       depthStencilAttachment: {
-        view: depthView(),
+        view: depthView,
         depthLoadOp: "clear",
         depthStoreOp: "discard",
         depthClearValue: 1.0,
       },
     });
 
-    pass.setScissorRect(ox, oy, 1, 1);
+    pass.setBindGroup(0, bindGroup);
     render(pass);
     pass.end();
 
     encoder.copyTextureToBuffer(
-      { texture: xyTexture(), origin },
+      { texture: xyTexture },
       { buffer: readBuffer, offset: xyReadOffset, bytesPerRow: readStride },
       [1, 1, 1],
     );
     encoder.copyTextureToBuffer(
-      { texture: zTexture(), origin },
+      { texture: zTexture },
       { buffer: readBuffer, offset: zReadOffset, bytesPerRow: readStride },
       [1, 1, 1],
     );
     encoder.copyTextureToBuffer(
-      { texture: idTexture(), origin },
+      { texture: idTexture },
       { buffer: readBuffer, offset: idReadOffset, bytesPerRow: readStride },
       [1, 1, 1],
     );

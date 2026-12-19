@@ -17,7 +17,20 @@ struct View {
     distance: f32,
 };
 
+struct Viewport {
+    offset: vec2<f32>,
+    scale: vec2<f32>,
+};
+
 @group(0) @binding(0) var<uniform> view: View;
+@group(0) @binding(1) var<uniform> viewport: Viewport;
+
+fn clip_position(clip: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(
+        (clip.xy - viewport.offset * clip.w) * viewport.scale,
+        clip.zw,
+    );
+}
 
 fn transform_flat(position: Position, center: Position) -> vec3<f32> {
     let di = bitcast<vec2<i32>>(vec2<u32>(position.x, position.y) - vec2<u32>(center.x, center.y));

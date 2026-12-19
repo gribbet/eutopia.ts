@@ -2,6 +2,7 @@ import { defer, effect, resolve, root } from "signaloits";
 import type { MaybeSignal } from "signaloits";
 import { mat4 } from "wgpu-matrix";
 
+import { createDataBuffer } from "./buffer";
 import { createLayer, viewLayout } from "./common";
 import type { LayerDescriptor } from "./common";
 import { container } from "./container";
@@ -34,8 +35,6 @@ export const createWorld = ({
     const { size, textureLoader, pickRegistry } = context;
 
     const renderer = createRenderer(context);
-    const picker = createPicker(context);
-    const { pick } = picker;
 
     const viewUniform = buffer(
       struct({
@@ -47,12 +46,23 @@ export const createWorld = ({
       device,
       { usage: GPUBufferUsage.UNIFORM },
     );
+    const viewportBuffer = createDataBuffer(
+      device,
+      GPUBufferUsage.UNIFORM,
+      new Float32Array([0, 0, 1, 1]),
+    );
+
+    const picker = createPicker(context, viewUniform.buffer());
+    const { pick } = picker;
 
     const layout = viewLayout(device);
 
     const bindGroup = device.createBindGroup({
       layout,
-      entries: [{ binding: 0, resource: { buffer: viewUniform.buffer() } }],
+      entries: [
+        { binding: 0, resource: { buffer: viewUniform.buffer() } },
+        { binding: 1, resource: { buffer: viewportBuffer } },
+      ],
     });
 
     const projection = mat4.identity();
@@ -107,10 +117,7 @@ export const createWorld = ({
         root.render(pass);
       });
 
-      picker.encode(encoder, pass => {
-        pass.setBindGroup(0, bindGroup);
-        root.pick?.(pass);
-      });
+      picker.encode(encoder, pass => root.pick?.(pass));
 
       device.queue.submit([encoder.finish()]);
 

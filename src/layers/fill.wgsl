@@ -24,7 +24,7 @@ fn vertex(@builtin(vertex_index) index: u32) -> VertexOut {
     let v = vertices[index];
     let local = transform(v.position, view.center, view.projection);
     var out: VertexOut;
-    out.position = view.projection * vec4(local, 1.0);
+    out.position = clip_position(view.projection * vec4(local, 1.0));
     out.color = v.color;
     out.uv = v.uv;
     out.local = local;
