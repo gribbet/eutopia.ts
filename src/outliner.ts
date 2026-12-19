@@ -6,6 +6,8 @@ import { createRenderPipelineAsync } from "./pipeline";
 import { loadShader } from "./shader";
 import { createTexture } from "./texture";
 
+const clearColor: GPUColor = [0, 0, 0, 0];
+
 export const createOutliner = (context: Context) => {
   const { device, devicePixelRatio, format, sampleCount, pixelSize } = context;
   const shader = loadShader(new URL("./outliner.wgsl", import.meta.url));
@@ -29,6 +31,9 @@ export const createOutliner = (context: Context) => {
     }),
   );
 
+  const outlineView = $(() => outlineTexture().createView());
+  const resolvedOutlineView = $(() => resolvedOutlineTexture().createView());
+
   const bindGroupLayout = device.createBindGroupLayout({
     entries: [
       { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
@@ -45,7 +50,7 @@ export const createOutliner = (context: Context) => {
     device.createBindGroup({
       layout: bindGroupLayout,
       entries: [
-        { binding: 0, resource: resolvedOutlineTexture().createView() },
+        { binding: 0, resource: resolvedOutlineView() },
         { binding: 1, resource: sampler },
       ],
     }),
@@ -75,9 +80,9 @@ export const createOutliner = (context: Context) => {
   });
 
   const attachment = (): GPURenderPassColorAttachment => ({
-    view: outlineTexture().createView(),
-    resolveTarget: resolvedOutlineTexture().createView(),
-    clearValue: [0, 0, 0, 0],
+    view: outlineView(),
+    resolveTarget: resolvedOutlineView(),
+    clearValue: clearColor,
     loadOp: "clear",
     storeOp: "discard",
   });

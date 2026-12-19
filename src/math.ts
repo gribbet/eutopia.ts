@@ -1,4 +1,4 @@
-import type { Vec2, Vec3, Vec4, View } from "./model";
+import type { Mutable, Vec2, Vec3, Vec4, View } from "./model";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -74,7 +74,7 @@ export const lonLatFromMercator = (mx: number, my: number): Vec2 => {
 export const mercatorFromLonLat = (
   lon: number,
   lat: number,
-  out: [number, number] = [0, 0],
+  out: Mutable<Vec2> = [0, 0],
 ): Vec2 => {
   const latRad = degreesToRadians(lat);
   const mx = (lon + 180) / 360;

@@ -95,6 +95,12 @@ export const createWorld = ({
 
     const { isDragging } = createMouse({ element, pick, pickRegistry, view });
 
+    const renderPass = (pass: GPURenderPassEncoder) => {
+      pass.setBindGroup(0, bindGroup);
+      root.render(pass);
+    };
+    const pickPass = (pass: GPURenderPassEncoder) => root.pick?.(pass);
+
     let running = true;
     const frame = (t: number) => {
       if (!running) return;
@@ -112,12 +118,9 @@ export const createWorld = ({
 
       textureLoader.update(encoder);
 
-      renderer.render(encoder, pass => {
-        pass.setBindGroup(0, bindGroup);
-        root.render(pass);
-      });
+      renderer.render(encoder, renderPass);
 
-      picker.encode(encoder, pass => root.pick?.(pass));
+      picker.encode(encoder, pickPass);
 
       device.queue.submit([encoder.finish()]);
 

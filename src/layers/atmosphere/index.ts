@@ -1,6 +1,7 @@
-import { resolve } from "signaloits";
+import { effect, resolve } from "signaloits";
 
 import { createLayerType } from "../../common";
+import type { Mutable, Vec4 } from "../../model";
 import { buffer, vec4f } from "../../storage";
 import { createTexture } from "../../texture";
 import { createComputePipeline } from "./compute";
@@ -33,8 +34,12 @@ export const atmosphere = createLayerType<AtmosphereProps>(
 
     const render = createRenderPipeline({ context, sun: sun.buffer, sky });
 
+    const sunDirection: Mutable<Vec4> = [0, 0, 0, 0];
+    effect(() => {
+      sun.value = atmosphereSun(resolve(time) ?? new Date(), sunDirection);
+    });
+
     const compute = (pass: GPUComputePassEncoder) => {
-      sun.value = atmosphereSun(resolve(time) ?? new Date());
       sun.flush();
       computePipeline(pass);
     };

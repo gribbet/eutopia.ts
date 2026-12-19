@@ -25,8 +25,8 @@ export const createRenderer = (context: Context) => {
     }),
   );
 
-  const renderView = () => renderTexture().createView();
-  const depthView = () => depthTexture().createView();
+  const renderView = $(() => renderTexture().createView());
+  const depthView = $(() => depthTexture().createView());
 
   const outliner = createOutliner(context);
 

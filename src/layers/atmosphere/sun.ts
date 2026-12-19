@@ -1,7 +1,10 @@
 import { degreesToRadians } from "../../math";
-import type { Vec4 } from "../../model";
+import type { Mutable, Vec4 } from "../../model";
 
-export const atmosphereSun = (time: Date): Vec4 => {
+export const atmosphereSun = (
+  time: Date,
+  out: Mutable<Vec4> = [0, 0, 0, 0],
+): Vec4 => {
   const days = time.getTime() / 86_400_000 - 10957.5;
   const centuries = days / 36525;
   const meanLongitude = degreesToRadians((280.46 + 0.9856474 * days) % 360);
@@ -22,10 +25,9 @@ export const atmosphereSun = (time: Date): Vec4 => {
   const x = Math.cos(longitude);
   const y = Math.cos(obliquity) * Math.sin(longitude);
   const z = Math.sin(obliquity) * Math.sin(longitude);
-  return [
-    x * Math.cos(sidereal) + y * Math.sin(sidereal),
-    -x * Math.sin(sidereal) + y * Math.cos(sidereal),
-    z,
-    0,
-  ];
+  out[0] = x * Math.cos(sidereal) + y * Math.sin(sidereal);
+  out[1] = -x * Math.sin(sidereal) + y * Math.cos(sidereal);
+  out[2] = z;
+  out[3] = 0;
+  return out;
 };

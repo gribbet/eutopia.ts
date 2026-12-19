@@ -3,7 +3,7 @@ import type { Signal } from "signaloits";
 
 import { createResizableBuffer } from "./buffer";
 import { mercatorFromLonLat } from "./math";
-import type { Vec2, Vec3, Vec4 } from "./model";
+import type { Mutable, Vec2, Vec3, Vec4 } from "./model";
 
 export type Value<T> = {
   readonly kind: "value";
@@ -207,7 +207,7 @@ export const vec4f = (): Value<Vec4> =>
   });
 
 export const position = (): Value<Vec3> => {
-  const mercator: [number, number] = [0, 0];
+  const mercator: Mutable<Vec2> = [0, 0];
   return createValue(4, 12, (view, offset, x) => {
     mercatorFromLonLat(x[0], x[1], mercator);
     view.setUint32(offset, mercator[0], true);
