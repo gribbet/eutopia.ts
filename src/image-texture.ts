@@ -1,11 +1,11 @@
-import { effect, resolve, signal } from "signaloits";
+import { $, defer, effect, resolve, signal } from "signaloits";
 import type { MaybeSignal, Signal } from "signaloits";
 
 import { createTexture } from "./texture";
 import { loadTextureImage } from "./texture-loader";
+import type { TextureImage } from "./texture-loader";
 
-const whiteImage =
-  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=";
+const whitePixel = new Uint8Array([255, 255, 255, 255]);
 
 export const createImageTexture = ({
   device,
@@ -16,41 +16,69 @@ export const createImageTexture = ({
   image: MaybeSignal<string | undefined>;
   label: string;
 }): Signal<GPUTexture> => {
-  const texture = createTexture(device, {
-    size: [1, 1],
-    format: "rgba8unorm",
-    usage:
-      GPUTextureUsage.TEXTURE_BINDING |
-      GPUTextureUsage.COPY_DST |
-      GPUTextureUsage.RENDER_ATTACHMENT,
-  });
-  const [imageTexture, setImageTexture] = signal(texture);
+  const [source, setSource] = signal<TextureImage | undefined>(undefined);
 
-  const loadImage = async (url: string) => {
-    try {
-      const {
-        image: source,
-        size: [width, height],
-      } = await loadTextureImage(url);
-      const nextTexture = createTexture(device, {
-        size: [width, height],
+  const imageTexture = $(() => {
+    const current = source();
+    if (!current) {
+      const texture = createTexture(device, {
+        size: [1, 1],
         format: "rgba8unorm",
         usage:
           GPUTextureUsage.TEXTURE_BINDING |
           GPUTextureUsage.COPY_DST |
           GPUTextureUsage.RENDER_ATTACHMENT,
       });
-      device.queue.copyExternalImageToTexture(
-        { source },
-        { texture: nextTexture },
-        [width, height],
+      device.queue.writeTexture(
+        { texture },
+        whitePixel,
+        { bytesPerRow: 4 },
+        [1, 1],
       );
-      setImageTexture(nextTexture);
+      return texture;
+    }
+
+    const {
+      image: bitmap,
+      size: [width, height],
+    } = current;
+    const nextTexture = createTexture(device, {
+      size: [width, height],
+      format: "rgba8unorm",
+      usage:
+        GPUTextureUsage.TEXTURE_BINDING |
+        GPUTextureUsage.COPY_DST |
+        GPUTextureUsage.RENDER_ATTACHMENT,
+    });
+    device.queue.copyExternalImageToTexture(
+      { source: bitmap },
+      { texture: nextTexture },
+      [width, height],
+    );
+    return nextTexture;
+  });
+
+  const loadImage = async (url: string, signal: AbortSignal) => {
+    try {
+      const loaded = await loadTextureImage(url, signal);
+      if (signal.aborted) return;
+      setSource(loaded);
     } catch (error) {
+      if (signal.aborted) return;
       console.warn(`Failed to load ${label} image`, error);
     }
   };
 
-  effect(() => void loadImage(resolve(image) ?? whiteImage));
+  effect(() => {
+    const url = resolve(image);
+    if (!url) {
+      setSource(undefined);
+      return;
+    }
+    const abortController = new AbortController();
+    defer(() => abortController.abort());
+    void loadImage(url, abortController.signal);
+  });
+
   return imageTexture;
 };
