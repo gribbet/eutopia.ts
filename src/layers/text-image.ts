@@ -2,7 +2,7 @@ import { limit } from "../common";
 import { createLru } from "../lru";
 
 const lru = createLru<string, Promise<string>>({ maxSize: 2048 });
-const acquire = limit(1);
+const acquire = limit(8);
 
 export const createTextImage = ({
   text,
@@ -35,32 +35,37 @@ const renderTextImage = ({
   fontSize: number;
 }) =>
   acquire(async () => {
-    const canvas = getCanvas();
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("No context");
+    const canvas = acquireCanvas();
+    let blob: Blob;
+    try {
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) throw new Error("No context");
 
-    const fontString = `${fontSize}px ${font}`;
-    context.font = fontString;
-    const metrics = context.measureText(text);
-    const padding = 1;
-    const ascent = Math.ceil(metrics.actualBoundingBoxAscent);
-    const descent = Math.ceil(metrics.actualBoundingBoxDescent);
-    const width = Math.max(1, Math.ceil(metrics.width) + padding * 2);
-    const height = Math.max(1, ascent + descent + padding * 2);
-    const x = width / 2;
-    const y = padding + ascent;
+      const fontString = `${fontSize}px ${font}`;
+      context.font = fontString;
+      const metrics = context.measureText(text);
+      const padding = 1;
+      const ascent = Math.ceil(metrics.actualBoundingBoxAscent);
+      const descent = Math.ceil(metrics.actualBoundingBoxDescent);
+      const width = Math.max(1, Math.ceil(metrics.width) + padding * 2);
+      const height = Math.max(1, ascent + descent + padding * 2);
+      const x = width / 2;
+      const y = padding + ascent;
 
-    canvas.width = width;
-    canvas.height = height;
+      canvas.width = width;
+      canvas.height = height;
 
-    context.font = fontString;
-    context.fillStyle = "white";
-    context.textAlign = "center";
-    context.textBaseline = "alphabetic";
-    context.clearRect(0, 0, width, height);
-    context.fillText(text, x, y);
+      context.font = fontString;
+      context.fillStyle = "white";
+      context.textAlign = "center";
+      context.textBaseline = "alphabetic";
+      context.clearRect(0, 0, width, height);
+      context.fillText(text, x, y);
 
-    const blob = await canvas.convertToBlob({ type: "image/png" });
+      blob = await canvas.convertToBlob({ type: "image/png" });
+    } finally {
+      releaseCanvas(canvas);
+    }
 
     return new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
@@ -70,5 +75,6 @@ const renderTextImage = ({
     });
   });
 
-let canvas: OffscreenCanvas | undefined;
-const getCanvas = () => (canvas ??= new OffscreenCanvas(1, 1));
+const canvases: OffscreenCanvas[] = [];
+const acquireCanvas = () => canvases.pop() ?? new OffscreenCanvas(1, 1);
+const releaseCanvas = (canvas: OffscreenCanvas) => canvases.push(canvas);
