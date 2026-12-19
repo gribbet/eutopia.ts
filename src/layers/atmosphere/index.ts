@@ -7,8 +7,6 @@ import { createComputePipeline } from "./compute";
 import { createRenderPipeline } from "./render";
 import { atmosphereSun } from "./sun";
 
-const skySize = 64;
-
 export type AtmosphereProps = {
   time?: Date;
 };
@@ -19,6 +17,7 @@ export const atmosphere = createLayerType<AtmosphereProps>(
 
     const sun = buffer(vec4f(), device, { usage: GPUBufferUsage.UNIFORM });
 
+    const skySize = 64;
     const sky = createTexture(device, {
       size: [skySize, skySize],
       format: "rgba16float",

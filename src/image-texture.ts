@@ -5,8 +5,6 @@ import { createTexture } from "./texture";
 import { loadTextureImage } from "./texture-loader";
 import type { TextureImage } from "./texture-loader";
 
-const whitePixel = new Uint8Array([255, 255, 255, 255]);
-
 export const createImageTexture = ({
   device,
   image,
@@ -29,6 +27,7 @@ export const createImageTexture = ({
           GPUTextureUsage.COPY_DST |
           GPUTextureUsage.RENDER_ATTACHMENT,
       });
+      const whitePixel = new Uint8Array([255, 255, 255, 255]);
       device.queue.writeTexture(
         { texture },
         whitePixel,

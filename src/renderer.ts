@@ -4,8 +4,6 @@ import type { Context } from "./context";
 import { createOutliner } from "./outliner";
 import { createTexture } from "./texture";
 
-type Renderer = (pass: GPURenderPassEncoder) => void;
-
 export const createRenderer = (context: Context) => {
   const { device, textureSize, format, sampleCount } = context;
 
@@ -32,6 +30,7 @@ export const createRenderer = (context: Context) => {
 
   const outliner = createOutliner(context);
 
+  type Renderer = (pass: GPURenderPassEncoder) => void;
   const render = (encoder: GPUCommandEncoder, draw: Renderer) => {
     const canvasView = context.context.getCurrentTexture().createView();
     const pass = encoder.beginRenderPass({

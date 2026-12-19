@@ -8,19 +8,6 @@ import type { Vec2, Vec3 } from "./model";
 import { createTexture } from "./texture";
 import type { TextureImage } from "./texture-loader";
 
-const retryDelay = 5_000;
-
-type TextureEntry = {
-  index: number;
-  size: Vec2;
-};
-
-type CacheEntry = {
-  index?: number;
-  cancel?: () => void;
-  failed?: number;
-};
-
 export const createTextureGroup = ({
   context,
   layers = 64,
@@ -40,7 +27,6 @@ export const createTextureGroup = ({
 }) => {
   const { device, textureLoader } = context;
   const maxLayers = Math.min(layers, device.limits.maxTextureArrayLayers);
-  const initialLayers = Math.min(4, maxLayers);
 
   const createGroupTexture = (width: number, height: number, layers: number) =>
     createTexture(device, {
@@ -58,8 +44,14 @@ export const createTextureGroup = ({
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
 
+  const initialLayers = Math.min(4, maxLayers);
   const [extent, setExtent] = signal<Vec3>([...size, initialLayers]);
   const texture = $(() => createGroupTexture(...extent()));
+
+  type TextureEntry = {
+    index: number;
+    size: Vec2;
+  };
   const [entries, setEntries] = signal<
     Record<string, TextureEntry | undefined>
   >({});
@@ -74,7 +66,12 @@ export const createTextureGroup = ({
       return value;
     };
     const release = (index: number) => available.add(index);
-    const mapping = createLru<string, CacheEntry>({
+    type Entry = {
+      index?: number;
+      cancel?: () => void;
+      failed?: number;
+    };
+    const mapping = createLru<string, Entry>({
       maxSize: layers,
       onEvict: (key, { index, cancel }) => {
         cancel?.();
@@ -146,6 +143,7 @@ export const createTextureGroup = ({
       release(index);
       if (signal.aborted) return;
 
+      const retryDelay = 5_000;
       mapping.set(key, { failed: Date.now() + retryDelay });
       console.warn("Failed to load texture", error);
     }

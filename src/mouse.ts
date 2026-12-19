@@ -6,18 +6,6 @@ import type { Vec2, View } from "./model";
 import type { PickEvent, PickRegistry } from "./pick-registry";
 import type { PickResult } from "./picker";
 
-type Gesture = {
-  targetId: number;
-  start: Vec2;
-  button: number;
-  dragging: boolean;
-  draggable: boolean;
-  flatAltitude?: number;
-};
-
-const hasMoved = ({ start: [startX, startY] }: Gesture, { x, y }: PickEvent) =>
-  (x - startX) ** 2 + (y - startY) ** 2 > 3 ** 2;
-
 export const createMouse = ({
   element,
   pickRegistry,
@@ -32,6 +20,20 @@ export const createMouse = ({
   const [isDragging, setIsDragging] = createSignal(false);
   const abortController = new AbortController();
   const { signal } = abortController;
+
+  type Gesture = {
+    targetId: number;
+    start: Vec2;
+    button: number;
+    dragging: boolean;
+    draggable: boolean;
+    flatAltitude?: number;
+  };
+  const hasMoved = (
+    { start: [startX, startY] }: Gesture,
+    { x, y }: PickEvent,
+  ) => (x - startX) ** 2 + (y - startY) ** 2 > 3 ** 2;
+
   let gesture: Gesture | undefined;
   let pendingMove: Vec2 | undefined;
   let processingMove = false;

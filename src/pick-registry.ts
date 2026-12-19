@@ -32,10 +32,6 @@ export type PickEventType = Exclude<
   "pickable" | "outline" | "cursor"
 >;
 
-type PickDispatch = {
-  [K in PickEventType]: (event: PickEvent, targetId?: number) => void;
-};
-
 export type PickRegistry = ReturnType<typeof createPickRegistry>;
 
 export const createPickRegistry = () => {
@@ -61,6 +57,9 @@ export const createPickRegistry = () => {
     (event: PickEvent, targetId?: number) =>
       dispatchOne(type, event, targetId);
 
+  type PickDispatch = {
+    [K in PickEventType]: (event: PickEvent, targetId?: number) => void;
+  };
   const dispatch: PickDispatch = {
     onMouseDown: createDispatch("onMouseDown"),
     onMouseEnter: createDispatch("onMouseEnter"),

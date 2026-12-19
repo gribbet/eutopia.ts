@@ -6,12 +6,11 @@ import { createRenderPipelineAsync } from "./pipeline";
 import { loadShader } from "./shader";
 import { createTexture } from "./texture";
 
-const outlineTextureFormat: GPUTextureFormat = "rgba8unorm";
-
 export const createOutliner = (context: Context) => {
   const { device, devicePixelRatio, format, sampleCount, textureSize } =
     context;
   const shader = loadShader(new URL("./outliner.wgsl", import.meta.url));
+  const outlineTextureFormat: GPUTextureFormat = "rgba8unorm";
 
   const outlineTexture = $(() =>
     createTexture(device, {
