@@ -57,7 +57,7 @@ fn render(input: VertexOut) -> RenderOutput {
     let tile = tiles[i].tile;
     let index = tiles[i].imagery_texture;
     if index.x == 0xffffffffu {
-        discard;
+        return RenderOutput(vec4<f32>(0.0, 0.0, 0.0, 1.0), uniforms.outline);
     }
     let k = 1u << index.y;
     let uv = (vec2<f32>(tile.xy & vec2<u32>(k - 1u)) + input.uv) / f32(k);
