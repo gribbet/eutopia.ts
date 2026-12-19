@@ -4,10 +4,6 @@ export type TextureImage = {
   size: [width: number, height: number];
 };
 
-const worker = new Worker(new URL("./image-load-worker.js", import.meta.url), {
-  type: "module",
-});
-
 type ImageLoad = ReturnType<typeof createImageLoad>;
 const loads = new Map<string, ImageLoad>();
 
@@ -26,7 +22,14 @@ export const loadImage = (url: string, signal?: AbortSignal) => {
   return load.promise;
 };
 
+let worker: Worker | undefined;
+const getWorker = () =>
+  (worker ??= new Worker(new URL("./image-load-worker.js", import.meta.url), {
+    type: "module",
+  }));
+
 const createImageLoad = (url: string) => {
+  const worker = getWorker();
   const { promise, resolve, reject } = Promise.withResolvers<TextureImage>();
   const abortController = new AbortController();
   let complete = false;
