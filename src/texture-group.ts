@@ -10,7 +10,7 @@ import type { TextureImage } from "./texture-loader";
 
 export const createTextureGroup = ({
   context,
-  layers = 64,
+  layers = 4,
   size = [8, 8],
   mipmap = true,
   load,
@@ -26,7 +26,7 @@ export const createTextureGroup = ({
   onEvict?: (key: string, index: number) => void;
 }) => {
   const { device, textureLoader } = context;
-  const maxLayers = Math.min(layers, device.limits.maxTextureArrayLayers);
+  const { maxTextureArrayLayers } = device.limits;
 
   const createGroupTexture = (width: number, height: number, layers: number) =>
     createTexture(device, {
@@ -44,7 +44,7 @@ export const createTextureGroup = ({
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
 
-  const initialLayers = Math.min(4, maxLayers);
+  const initialLayers = Math.max(1, Math.min(layers, maxTextureArrayLayers));
   const [extent, setExtent] = signal<Vec3>([...size, initialLayers]);
   const texture = $(() => createGroupTexture(...extent()));
 
@@ -90,10 +90,10 @@ export const createTextureGroup = ({
 
   const ensureLayers = (required: number) => {
     const [width, height, layers] = untrack(extent);
-    if (required <= layers || layers >= maxLayers) return;
+    if (required <= layers || layers >= maxTextureArrayLayers) return;
     let nextLayers = layers;
-    while (nextLayers < required && nextLayers < maxLayers)
-      nextLayers = Math.min(nextLayers * 2, maxLayers);
+    while (nextLayers < required && nextLayers < maxTextureArrayLayers)
+      nextLayers = Math.min(nextLayers * 2, maxTextureArrayLayers);
     setExtent([width, height, nextLayers]);
   };
 

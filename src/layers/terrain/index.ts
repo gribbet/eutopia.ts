@@ -1,13 +1,9 @@
-import { $, effect, resolve } from "signaloits";
+import { $, effect, resolve, untrack } from "signaloits";
 
 import { createDataBuffer } from "../../buffer";
 import { createLayerType } from "../../common";
-import {
-  elevationTextureLayers,
-  imageryTextureLayers,
-  terrainDownsample,
-} from "../../configuration";
-import type { Vec4 } from "../../model";
+import { terrainDownsample } from "../../configuration";
+import type { Vec2, Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
 import type { CommonLayerProps } from "../common";
 import { createComputePipeline } from "./compute";
@@ -25,7 +21,8 @@ export type TerrainProps = PickHandlers &
 
 export const terrain = createLayerType<TerrainProps>(
   (context, { imageryUrl, elevationUrl, pickable = true, ...props }) => {
-    const { device, pickRegistry, devicePixelRatio, size, view } = context;
+    const { device, pickRegistry, devicePixelRatio, size, pixelSize, view } =
+      context;
 
     const maxTiles = 1024;
     const tilesBuffer = createDataBuffer(
@@ -47,7 +44,7 @@ export const terrain = createLayerType<TerrainProps>(
         context,
         map: imageryMap,
         urlPattern: resolve(imageryUrl),
-        layers: imageryTextureLayers,
+        layers: estimateImageryLayers(untrack(pixelSize)),
         mipmap: true,
       });
       imagery.ensure([[0, 0, 0]]);
@@ -63,7 +60,7 @@ export const terrain = createLayerType<TerrainProps>(
         context,
         map: elevationMap,
         urlPattern: resolve(elevationUrl),
-        layers: elevationTextureLayers,
+        layers: estimateImageryLayers(untrack(pixelSize)) / 4,
         initialDownsample: terrainDownsample,
       }),
     );
@@ -142,3 +139,13 @@ export const terrain = createLayerType<TerrainProps>(
     };
   },
 );
+
+const estimateImageryLayers = ([width, height]: Vec2) => {
+  const tilesPerMegapixel = 50;
+  const minLayers = 128;
+  const target = Math.max(
+    minLayers,
+    ((width * height) / 1_000_000) * tilesPerMegapixel,
+  );
+  return 2 ** Math.ceil(Math.log2(target));
+};

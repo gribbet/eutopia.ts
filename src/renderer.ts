@@ -5,11 +5,11 @@ import { createOutliner } from "./outliner";
 import { createTexture } from "./texture";
 
 export const createRenderer = (context: Context) => {
-  const { device, textureSize, format, sampleCount } = context;
+  const { device, pixelSize, format, sampleCount } = context;
 
   const renderTexture = $(() =>
     createTexture(device, {
-      size: [...textureSize()],
+      size: [...pixelSize()],
       sampleCount,
       format,
       usage: GPUTextureUsage.RENDER_ATTACHMENT,
@@ -18,7 +18,7 @@ export const createRenderer = (context: Context) => {
 
   const depthTexture = $(() =>
     createTexture(device, {
-      size: [...textureSize()],
+      size: [...pixelSize()],
       sampleCount,
       format: "depth24plus-stencil8",
       usage: GPUTextureUsage.RENDER_ATTACHMENT,

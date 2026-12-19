@@ -18,7 +18,7 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   const zReadOffset = readStride;
   const idReadOffset = readStride * 2;
 
-  const { element, device, textureSize } = context;
+  const { element, device, pixelSize } = context;
 
   const xyTexture = createTexture(device, {
     size: [1, 1],
@@ -96,7 +96,7 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   ) => {
     if (!pending || reading) return;
     const [x, y] = pending.xy;
-    const [width, height] = textureSize();
+    const [width, height] = pixelSize();
     const { width: cssWidth, height: cssHeight } =
       element.getBoundingClientRect();
     if (cssWidth === 0 || cssHeight === 0) return;

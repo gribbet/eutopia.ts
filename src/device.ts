@@ -1,5 +1,3 @@
-import { imageryTextureLayers } from "./configuration";
-
 export const createDevice = async () => {
   const { gpu } = navigator;
   const adapter = await gpu.requestAdapter();
@@ -7,10 +5,7 @@ export const createDevice = async () => {
 
   return await adapter.requestDevice({
     requiredLimits: {
-      maxTextureArrayLayers: Math.min(
-        imageryTextureLayers,
-        adapter.limits.maxTextureArrayLayers,
-      ),
+      maxTextureArrayLayers: adapter.limits.maxTextureArrayLayers,
     },
   });
 };

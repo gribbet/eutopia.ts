@@ -25,13 +25,13 @@ export const createContext = (
   const [width, setWidth] = signal(0);
   const [height, setHeight] = signal(0);
   const size = $((): Vec2 => [width(), height()]);
-  const textureWidth = $(() =>
+  const pixelWidth = $(() =>
     Math.max(1, Math.round(width() * devicePixelRatio)),
   );
-  const textureHeight = $(() =>
+  const pixelHeight = $(() =>
     Math.max(1, Math.round(height() * devicePixelRatio)),
   );
-  const textureSize = $((): Vec2 => [textureWidth(), textureHeight()]);
+  const pixelSize = $((): Vec2 => [pixelWidth(), pixelHeight()]);
 
   const resize = ({ width, height }: { width: number; height: number }) => {
     setWidth(width);
@@ -40,8 +40,8 @@ export const createContext = (
 
   resize(element.getBoundingClientRect());
   effect(() => {
-    element.width = textureWidth();
-    element.height = textureHeight();
+    element.width = pixelWidth();
+    element.height = pixelHeight();
   });
 
   const observer = new ResizeObserver(([entry]) => {
@@ -62,7 +62,7 @@ export const createContext = (
     format,
     view,
     size,
-    textureSize,
+    pixelSize,
     devicePixelRatio,
     sampleCount,
     textureLoader,

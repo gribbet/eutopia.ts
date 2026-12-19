@@ -7,14 +7,13 @@ import { loadShader } from "./shader";
 import { createTexture } from "./texture";
 
 export const createOutliner = (context: Context) => {
-  const { device, devicePixelRatio, format, sampleCount, textureSize } =
-    context;
+  const { device, devicePixelRatio, format, sampleCount, pixelSize } = context;
   const shader = loadShader(new URL("./outliner.wgsl", import.meta.url));
   const outlineTextureFormat: GPUTextureFormat = "rgba8unorm";
 
   const outlineTexture = $(() =>
     createTexture(device, {
-      size: [...textureSize()],
+      size: [...pixelSize()],
       sampleCount,
       format: outlineTextureFormat,
       usage: GPUTextureUsage.RENDER_ATTACHMENT,
@@ -23,7 +22,7 @@ export const createOutliner = (context: Context) => {
 
   const resolvedOutlineTexture = $(() =>
     createTexture(device, {
-      size: [...textureSize()],
+      size: [...pixelSize()],
       format: outlineTextureFormat,
       usage:
         GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING,
