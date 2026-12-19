@@ -35,13 +35,26 @@ export const transition =
   (target: Signal<T>): Signal<T> => {
     let current: T | undefined;
     let last: number | undefined;
+    const state = { time: 0, current: undefined as T, target: undefined as T };
     return $(() => {
+      const next = last === undefined ? target() : untrack(target);
+      if (current === undefined || Object.is(current, next)) {
+        current = target();
+        last = undefined;
+        return current;
+      }
       const t = now();
       const time = (t - (last ?? t)) / 1000;
       last = t;
-      if (time > 1) current = undefined; // long gap (tab inactive): restart
-      const next = untrack(target);
-      current = step({ time, current: current ?? next, target: next });
+      if (time > 1) {
+        current = target();
+        last = undefined;
+        return current;
+      }
+      state.time = time;
+      state.current = current;
+      state.target = next;
+      current = step(state);
       return current;
     });
   };
