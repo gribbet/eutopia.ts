@@ -1,8 +1,6 @@
 import { limit } from "../common";
 import { createLru } from "../lru";
 
-const canvas = new OffscreenCanvas(1, 1);
-const context = canvas.getContext("2d", { willReadFrequently: true });
 const lru = createLru<string, Promise<string>>({ maxSize: 2048 });
 const acquire = limit(1);
 
@@ -37,6 +35,8 @@ const renderTextImage = ({
   fontSize: number;
 }) =>
   acquire(async () => {
+    const canvas = getCanvas();
+    const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("No context");
 
     const fontString = `${fontSize}px ${font}`;
@@ -69,3 +69,6 @@ const renderTextImage = ({
       reader.readAsDataURL(blob);
     });
   });
+
+let canvas: OffscreenCanvas | undefined;
+const getCanvas = () => (canvas ??= new OffscreenCanvas(1, 1));
