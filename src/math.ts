@@ -74,14 +74,14 @@ export const lonLatFromMercator = (mx: number, my: number): Vec2 => {
 export const mercatorFromLonLat = (
   lon: number,
   lat: number,
-): [number, number] => {
+  out: [number, number] = [0, 0],
+): Vec2 => {
   const latRad = degreesToRadians(lat);
   const mx = (lon + 180) / 360;
   const my = 0.5 - Math.log(Math.tan(Math.PI / 4 + latRad / 2)) / tau;
-  return [
-    Math.floor(mx * 2 ** 31),
-    Math.floor(Math.min(1, Math.max(0, my)) * 2 ** 31),
-  ];
+  out[0] = Math.floor(mx * 2 ** 31);
+  out[1] = Math.floor(Math.min(1, Math.max(0, my)) * 2 ** 31);
+  return out;
 };
 
 // Convert a [lon, lat, alt] position to a local East-North-Up displacement

@@ -188,9 +188,9 @@ export const u32 = (): Value<number> =>
   createValue(4, 4, (v, o, x) => v.setUint32(o, x, true));
 
 export const vec2f = (): Value<Vec2> =>
-  createValue(8, 8, (v, o, [x, y]) => {
-    v.setFloat32(o, x, true);
-    v.setFloat32(o + 4, y, true);
+  createValue(8, 8, (v, o, x) => {
+    v.setFloat32(o, x[0], true);
+    v.setFloat32(o + 4, x[1], true);
   });
 
 export const mat4f = (): Value<Float32Array> =>
@@ -199,20 +199,22 @@ export const mat4f = (): Value<Float32Array> =>
   });
 
 export const vec4f = (): Value<Vec4> =>
-  createValue(16, 16, (v, o, [r, g, b, a]) => {
-    v.setFloat32(o, r, true);
-    v.setFloat32(o + 4, g, true);
-    v.setFloat32(o + 8, b, true);
-    v.setFloat32(o + 12, a, true);
+  createValue(16, 16, (v, o, x) => {
+    v.setFloat32(o, x[0], true);
+    v.setFloat32(o + 4, x[1], true);
+    v.setFloat32(o + 8, x[2], true);
+    v.setFloat32(o + 12, x[3], true);
   });
 
-export const position = (): Value<Vec3> =>
-  createValue(4, 12, (view, offset, [lon, lat, alt]) => {
-    const [x, y] = mercatorFromLonLat(lon, lat);
-    view.setUint32(offset, x, true);
-    view.setUint32(offset + 4, y, true);
-    view.setFloat32(offset + 8, alt, true);
+export const position = (): Value<Vec3> => {
+  const mercator: [number, number] = [0, 0];
+  return createValue(4, 12, (view, offset, x) => {
+    mercatorFromLonLat(x[0], x[1], mercator);
+    view.setUint32(offset, mercator[0], true);
+    view.setUint32(offset + 4, mercator[1], true);
+    view.setFloat32(offset + 8, x[2], true);
   });
+};
 
 export const struct = <S extends StructFields>(fields: S): Struct<S> => {
   const offsets: Record<string, number> = {};
@@ -462,9 +464,10 @@ export const createSlotAllocator = <S extends StructFields>(
   }));
 
   const allocate = (): [StructView<S>, () => void] => {
-    const slot = liveCount;
-    const [getSlot, setSlot] = signal(slot);
-    movers.set(slot, setSlot);
+    let slot = liveCount;
+    movers.set(slot, next => {
+      slot = next;
+    });
     liveCount++;
     setCount(liveCount);
     store.ensureCapacity(liveCount * stride);
@@ -475,7 +478,7 @@ export const createSlotAllocator = <S extends StructFields>(
       Object.defineProperty(item, k, {
         enumerable: true,
         set(next: unknown) {
-          const abs = getSlot() * stride + offset;
+          const abs = slot * stride + offset;
           write(store.view(), abs, next);
           store.markDirty(abs, abs + size);
         },
@@ -483,7 +486,6 @@ export const createSlotAllocator = <S extends StructFields>(
     }
 
     const release = () => {
-      const slot = getSlot();
       liveCount--;
       setCount(liveCount);
 
