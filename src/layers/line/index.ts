@@ -6,7 +6,6 @@ import { loadImage } from "../../image-load";
 import { lngLatDistance } from "../../math";
 import type { Vec2, Vec3, Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
-import { loadShader } from "../../shader";
 import {
   array,
   buffer,
@@ -21,6 +20,7 @@ import {
 import { createTextureGroup } from "../../texture-group";
 import { createLayerRenderer } from "../common";
 import type { CommonLayerProps } from "../common";
+import shader from "./render.wgsl";
 
 export type Line = PickHandlers & {
   vertices: readonly Vec3[];
@@ -88,8 +88,6 @@ export const line = createLayerType<LineProps>(
       mipmap: false,
       load: async (url, signal) => [await loadImage(url, signal)],
     });
-
-    const shader = loadShader(new URL("./render.wgsl", import.meta.url));
 
     const bindGroupLayout = device.createBindGroupLayout({
       entries: [

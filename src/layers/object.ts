@@ -6,7 +6,6 @@ import { createLayerType } from "../common";
 import { createImageTexture } from "../image-texture";
 import type { Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
-import { loadShader } from "../shader";
 import {
   createSlotAllocator,
   f32,
@@ -17,6 +16,7 @@ import {
 } from "../storage";
 import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";
+import shader from "./object.wgsl";
 
 export type Vertex = {
   position: Vec3;
@@ -75,8 +75,6 @@ export const object = createLayerType<ObjectProps>(
 
     const image = $(() => resolve(mesh).image);
     const imageTexture = createImageTexture({ device, image, label: "mesh" });
-
-    const shader = loadShader(new URL("./object.wgsl", import.meta.url));
 
     const bindGroupLayout = device.createBindGroupLayout({
       entries: [

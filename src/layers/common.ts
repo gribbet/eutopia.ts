@@ -4,7 +4,7 @@ import type { Properties, Signal } from "signaloits";
 import { alphaBlend, viewLayout } from "../common";
 import type { Context } from "../context";
 import { createRenderPipelineAsync } from "../pipeline";
-import { loadShader } from "../shader";
+import commonShader from "./common.wgsl";
 
 export type CommonLayerProps = {
   depth?: boolean;
@@ -28,7 +28,7 @@ export const createLayerRenderer = ({
   draw,
 }: {
   context: Context;
-  shader: Signal<string | undefined>;
+  shader: string;
   topology?: GPUPrimitiveTopology;
   bindGroupLayout: GPUBindGroupLayout;
   buffers?: GPUVertexBufferLayout[];
@@ -40,8 +40,6 @@ export const createLayerRenderer = ({
 
   const stencilId =
     overdraw !== undefined ? stencilRegistry.allocate() : undefined;
-
-  const commonShader = loadShader(new URL("./common.wgsl", import.meta.url));
 
   const pipelineLayout = device.createPipelineLayout({
     bindGroupLayouts: [viewLayout(device), bindGroupLayout],
@@ -79,60 +77,47 @@ export const createLayerRenderer = ({
     };
   });
 
-  const module = $(() => {
-    const commonCode = commonShader();
-    const code = shader();
-    if (commonCode === undefined || code === undefined) return undefined;
-    return device.createShaderModule({ code: commonCode + code });
-  });
+  const module = device.createShaderModule({ code: commonShader + shader });
 
-  const pipeline = createRenderPipelineAsync(device, () => {
-    const module_ = module();
-    if (!module_) return undefined;
-    return {
-      layout: pipelineLayout,
-      vertex: { module: module_, entryPoint: "vertex", buffers },
-      primitive: { topology },
-      depthStencil: depthStencil(),
-      fragment: {
-        module: module_,
-        entryPoint: "render",
-        constants,
-        targets: [
-          {
-            format,
-            blend: alphaBlend,
-          },
-          {
-            format: "rgba8unorm",
-            blend: alphaBlend,
-          },
-        ],
-      },
-      multisample: { count: sampleCount },
-    };
-  });
+  const pipeline = createRenderPipelineAsync(device, () => ({
+    layout: pipelineLayout,
+    vertex: { module, entryPoint: "vertex", buffers },
+    primitive: { topology },
+    depthStencil: depthStencil(),
+    fragment: {
+      module,
+      entryPoint: "render",
+      constants,
+      targets: [
+        {
+          format,
+          blend: alphaBlend,
+        },
+        {
+          format: "rgba8unorm",
+          blend: alphaBlend,
+        },
+      ],
+    },
+    multisample: { count: sampleCount },
+  }));
 
-  const pickPipeline = createRenderPipelineAsync(device, () => {
-    const module_ = module();
-    if (!module_) return undefined;
-    return {
-      layout: pipelineLayout,
-      vertex: { module: module_, entryPoint: "vertex", buffers },
-      primitive: { topology },
-      depthStencil: pickDepthStencil(),
-      fragment: {
-        module: module_,
-        entryPoint: "pick",
-        targets: [
-          { format: "rg32uint" },
-          { format: "r32float" },
-          { format: "r32uint" },
-        ],
-      },
-      multisample: { count: 1 },
-    };
-  });
+  const pickPipeline = createRenderPipelineAsync(device, () => ({
+    layout: pipelineLayout,
+    vertex: { module, entryPoint: "vertex", buffers },
+    primitive: { topology },
+    depthStencil: pickDepthStencil(),
+    fragment: {
+      module,
+      entryPoint: "pick",
+      targets: [
+        { format: "rg32uint" },
+        { format: "r32float" },
+        { format: "r32uint" },
+      ],
+    },
+    multisample: { count: 1 },
+  }));
 
   const render = (pass: GPURenderPassEncoder) => {
     const pipeline_ = pipeline();

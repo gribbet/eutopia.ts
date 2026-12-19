@@ -4,7 +4,8 @@ import type { Signal } from "signaloits";
 import { createBuffer, createDataBuffer } from "../../buffer";
 import { viewLayout } from "../../common";
 import { createComputePipelineAsync } from "../../pipeline";
-import { loadShaders } from "../../shader";
+import commonShader from "../common.wgsl";
+import computeShader from "./compute.wgsl";
 
 export const createComputePipeline = ({
   device,
@@ -25,11 +26,7 @@ export const createComputePipeline = ({
   imageryTextures: Signal<GPUTexture>;
   devicePixelRatio: number;
 }) => {
-  const shader = loadShaders(
-    new URL("../common.wgsl", import.meta.url),
-    new URL("./compute.wgsl", import.meta.url),
-  );
-
+  const shader = `${commonShader}\n${computeShader}`;
   const layout = device.createBindGroupLayout({
     entries: [
       {
@@ -74,21 +71,15 @@ export const createComputePipeline = ({
     bindGroupLayouts: [viewLayout(device), layout],
   });
 
-  const pipeline = createComputePipelineAsync(device, () => {
-    const code = shader();
-    if (code === undefined) return undefined;
-    const module = device.createShaderModule({
-      code,
-    });
-    return {
-      layout: pipelineLayout,
-      compute: {
-        module,
-        entryPoint: "main",
-        constants: { device_pixel_ratio: devicePixelRatio },
-      },
-    };
-  });
+  const module = device.createShaderModule({ code: shader });
+  const pipeline = createComputePipelineAsync(device, () => ({
+    layout: pipelineLayout,
+    compute: {
+      module,
+      entryPoint: "main",
+      constants: { device_pixel_ratio: devicePixelRatio },
+    },
+  }));
 
   const countReadBuffer = createDataBuffer(
     device,

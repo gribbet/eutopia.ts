@@ -4,7 +4,9 @@ import type { Signal } from "signaloits";
 import { viewLayout } from "../../common";
 import type { Context } from "../../context";
 import { createComputePipelineAsync } from "../../pipeline";
-import { loadShaders } from "../../shader";
+import layerCommonShader from "../common.wgsl";
+import atmosphereCommonShader from "./common.wgsl";
+import skyShader from "./sky.wgsl";
 
 export const createComputePipeline = ({
   context,
@@ -18,12 +20,7 @@ export const createComputePipeline = ({
   skySize: number;
 }) => {
   const { device } = context;
-
-  const shader = loadShaders(
-    new URL("../common.wgsl", import.meta.url),
-    new URL("./common.wgsl", import.meta.url),
-    new URL("./sky.wgsl", import.meta.url),
-  );
+  const shader = `${layerCommonShader}\n${atmosphereCommonShader}\n${skyShader}`;
 
   const bindGroupLayout = device.createBindGroupLayout({
     entries: [
@@ -54,17 +51,14 @@ export const createComputePipeline = ({
     }),
   );
 
-  const pipeline = createComputePipelineAsync(device, () => {
-    const code = shader();
-    if (code === undefined) return undefined;
-    return {
-      layout: pipelineLayout,
-      compute: {
-        module: device.createShaderModule({ code }),
-        entryPoint: "compute",
-      },
-    };
-  });
+  const module = device.createShaderModule({ code: shader });
+  const pipeline = createComputePipelineAsync(device, () => ({
+    layout: pipelineLayout,
+    compute: {
+      module,
+      entryPoint: "compute",
+    },
+  }));
 
   return (pass: GPUComputePassEncoder) => {
     const pipeline_ = pipeline();

@@ -2,15 +2,14 @@ import { $ } from "signaloits";
 
 import { alphaBlend } from "./common";
 import type { Context } from "./context";
+import shader from "./outliner.wgsl";
 import { createRenderPipelineAsync } from "./pipeline";
-import { loadShader } from "./shader";
 import { createTexture } from "./texture";
 
 const clearColor: GPUColor = [0, 0, 0, 0];
 
 export const createOutliner = (context: Context) => {
   const { device, devicePixelRatio, format, sampleCount, pixelSize } = context;
-  const shader = loadShader(new URL("./outliner.wgsl", import.meta.url));
   const outlineTextureFormat: GPUTextureFormat = "rgba8unorm";
 
   const outlineTexture = $(() =>
@@ -56,28 +55,24 @@ export const createOutliner = (context: Context) => {
     }),
   );
 
-  const pipeline = createRenderPipelineAsync(device, () => {
-    const code = shader();
-    if (code === undefined) return undefined;
-    const module = device.createShaderModule({ code });
-    return {
-      layout: device.createPipelineLayout({
-        bindGroupLayouts: [bindGroupLayout],
-      }),
-      vertex: { module, entryPoint: "vertex" },
-      fragment: {
-        module,
-        entryPoint: "fragment",
-        constants: { ["device_pixel_ratio"]: devicePixelRatio },
-        targets: [
-          {
-            format,
-            blend: alphaBlend,
-          },
-        ],
-      },
-    };
-  });
+  const module = device.createShaderModule({ code: shader });
+  const pipeline = createRenderPipelineAsync(device, () => ({
+    layout: device.createPipelineLayout({
+      bindGroupLayouts: [bindGroupLayout],
+    }),
+    vertex: { module, entryPoint: "vertex" },
+    fragment: {
+      module,
+      entryPoint: "fragment",
+      constants: { ["device_pixel_ratio"]: devicePixelRatio },
+      targets: [
+        {
+          format,
+          blend: alphaBlend,
+        },
+      ],
+    },
+  }));
 
   const attachment = (): GPURenderPassColorAttachment => ({
     view: outlineView(),

@@ -4,10 +4,10 @@ import { createLayerType } from "../common";
 import { createImageTexture } from "../image-texture";
 import type { Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
-import { loadShader } from "../shader";
 import { array, buffer, position, struct, u32, vec2f, vec4f } from "../storage";
 import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";
+import shader from "./fill.wgsl";
 
 export type Vertex = {
   position: Vec3;
@@ -51,8 +51,6 @@ export const fill = createLayerType<FillProps>(
       usage: GPUBufferUsage.INDEX,
       initialCapacity: 1024,
     });
-
-    const shader = loadShader(new URL("./fill.wgsl", import.meta.url));
 
     const bindGroupLayout = device.createBindGroupLayout({
       entries: [

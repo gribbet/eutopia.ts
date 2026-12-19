@@ -4,9 +4,9 @@ import { $, effect, resolve } from "signaloits";
 import { createDataBuffer } from "../../buffer";
 import type { Context } from "../../context";
 import type { Vec4 } from "../../model";
-import { loadShader } from "../../shader";
 import { buffer, f32, struct, u32, vec4f } from "../../storage";
 import { createLayerRenderer } from "../common";
+import shader from "./render.wgsl";
 
 export const createRenderPipeline = ({
   context,
@@ -34,7 +34,6 @@ export const createRenderPipeline = ({
   polygonOffset?: MaybeSignal<number | undefined>;
 }) => {
   const { device } = context;
-  const shader = loadShader(new URL("./render.wgsl", import.meta.url));
 
   const bindGroupLayout = device.createBindGroupLayout({
     entries: [

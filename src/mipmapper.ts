@@ -1,30 +1,18 @@
-import { $ } from "signaloits";
-
+import shader from "./mipmapper.wgsl";
 import { createRenderPipelineAsync } from "./pipeline";
-import { loadShader } from "./shader";
 
 export const createMipmapper = (device: GPUDevice) => {
-  const shader = loadShader(new URL("./mipmapper.wgsl", import.meta.url));
+  const module = device.createShaderModule({ code: shader });
 
-  const module = $(() => {
-    const code = shader();
-    if (code === undefined) return;
-    return device.createShaderModule({ code });
-  });
-
-  const pipeline = createRenderPipelineAsync(device, () => {
-    const module_ = module();
-    if (!module_) return undefined;
-    return {
-      layout: "auto",
-      vertex: { module: module_, entryPoint: "vertex" },
-      fragment: {
-        module: module_,
-        entryPoint: "fragment",
-        targets: [{ format: "rgba8unorm" }],
-      },
-    };
-  });
+  const pipeline = createRenderPipelineAsync(device, () => ({
+    layout: "auto",
+    vertex: { module, entryPoint: "vertex" },
+    fragment: {
+      module,
+      entryPoint: "fragment",
+      targets: [{ format: "rgba8unorm" }],
+    },
+  }));
 
   const sampler = device.createSampler({
     minFilter: "linear",

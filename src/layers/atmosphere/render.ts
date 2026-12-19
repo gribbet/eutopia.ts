@@ -2,8 +2,10 @@ import { $ } from "signaloits";
 import type { Signal } from "signaloits";
 
 import type { Context } from "../../context";
-import { loadShaders } from "../../shader";
 import { createLayerRenderer } from "../common";
+import commonShader from "./common.wgsl";
+import lightingWgsl from "./lighting.wgsl";
+import skyWgsl from "./sky.wgsl";
 
 export const createRenderPipeline = ({
   context,
@@ -15,15 +17,8 @@ export const createRenderPipeline = ({
   sky: GPUTexture;
 }) => {
   const { device } = context;
-
-  const skyShader = loadShaders(
-    new URL("./common.wgsl", import.meta.url),
-    new URL("./sky.wgsl", import.meta.url),
-  );
-  const lightingShader = loadShaders(
-    new URL("./common.wgsl", import.meta.url),
-    new URL("./lighting.wgsl", import.meta.url),
-  );
+  const skyShader = `${commonShader}\n${skyWgsl}`;
+  const lightingShader = `${commonShader}\n${lightingWgsl}`;
 
   const sampler = device.createSampler({
     addressModeU: "repeat",

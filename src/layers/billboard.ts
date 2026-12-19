@@ -5,7 +5,6 @@ import { createLayerType } from "../common";
 import { loadImage } from "../image-load";
 import type { Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
-import { loadShader } from "../shader";
 import {
   createSlotAllocator,
   f32,
@@ -17,6 +16,7 @@ import {
   vec4f,
 } from "../storage";
 import { createTextureGroup } from "../texture-group";
+import shader from "./billboard.wgsl";
 import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";
 
@@ -67,8 +67,6 @@ export const billboard = createLayerType<BillboardProps>(
       context,
       load: async (url, signal) => [await loadImage(url, signal)],
     });
-
-    const shader = loadShader(new URL("./billboard.wgsl", import.meta.url));
 
     const bindGroupLayout = device.createBindGroupLayout({
       entries: [

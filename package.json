@@ -22,9 +22,8 @@
     }
   },
   "scripts": {
-    "build": "npm run clean && tsc --project tsconfig.json && npm run copy:assets",
+    "build": "vp pack",
     "clean": "rm -rf dist",
-    "copy:assets": "cpx \"src/**/*.wgsl\" dist",
     "fmt": "vp fmt",
     "lint": "vp lint",
     "check": "vp check",
@@ -37,7 +36,6 @@
   "devDependencies": {
     "@gribbet/vite-config": "^1.0.7",
     "@webgpu/types": "^0.1.74",
-    "cpx2": "^9.1.1",
     "typescript": "^7.1.2",
     "vite-plus": "^1.11.1"
   },
