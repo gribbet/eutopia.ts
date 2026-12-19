@@ -1,5 +1,7 @@
 # eutopia.ts
 
+[Live demo](https://gribbet.github.io/eutopia.ts/)
+
 A TypeScript WebGPU library for rendering interactive worlds.
 
 Compose a world from reactive layers powered by [Signaloits](https://github.com/gribbet/signaloits) for terrain, lines, fills, polygons, text, billboards, and instanced objects. The library includes view controls, picking, and transitions.
@@ -7,8 +9,6 @@ Compose a world from reactive layers powered by [Signaloits](https://github.com/
 Designed for performance, terrain level-of-detail calculations and elevation sampling run on the GPU.
 
 Fixed-point horizontal coordinates provide less than 2 cm resolution at the equator, avoiding global-scale `f32` precision loss.
-
-[Live demo](https://gribbet.github.io/eutopia.ts/)
 
 ## Installation
 
