@@ -84,11 +84,15 @@ export const createTileTextureGroup = ({
 
   const ensure = (tiles: readonly Vec3[]) => {
     tiles = unique(
-      tiles.map(_ => downsample(_, initialDownsample)).filter(_ => !!_),
+      tiles
+        .map(tile => {
+          const [, , z] = tile;
+          return downsample(tile, Math.max(initialDownsample, z - maxZ));
+        })
+        .filter(_ => !!_),
     );
     textureGroup.ensure(
       descendants(tiles)
-        .filter(([, , z]) => z <= maxZ)
         .toSorted(([, , az], [, , bz]) => az - bz)
         .map(xyz => toKey(xyz).toString()),
     );

@@ -140,11 +140,26 @@ fn sample_elevation(elevation_textures: texture_2d_array<f32>, tile: vec3<u32>, 
         return 0.0;
     }
     let k = 1u << index.y;
-    let uv_k = (vec2<f32>(tile.xy % k) + uv) / f32(k);
     let size = textureDimensions(elevation_textures);
-    let ij = vec2<i32>(clamp(uv_k * vec2<f32>(size), vec2<f32>(0.0), vec2<f32>(size) - 1.0));
-    let e = textureLoad(elevation_textures, ij, index.x, 0);
-    return (((256.0 * 256.0 * 255.0 * e.r) + (256.0 * 255.0 * e.g) + (255. * e.b)) / 10.0 - 10000.0);
+    let scale = vec2<f32>(size) / f32(k);
+    let coord = vec2<f32>(tile.xy % k) * scale + uv * scale - 0.5;
+    let base = vec2<i32>(floor(coord));
+    let f = coord - vec2<f32>(base);
+    let max_ij = vec2<i32>(size) - 1;
+    let ij0 = clamp(base, vec2<i32>(0), max_ij);
+    let ij1 = clamp(base + 1, vec2<i32>(0), max_ij);
+
+    let e00 = decode_elevation(textureLoad(elevation_textures, vec2<i32>(ij0.x, ij0.y), index.x, 0));
+    let e10 = decode_elevation(textureLoad(elevation_textures, vec2<i32>(ij1.x, ij0.y), index.x, 0));
+    let e01 = decode_elevation(textureLoad(elevation_textures, vec2<i32>(ij0.x, ij1.y), index.x, 0));
+    let e11 = decode_elevation(textureLoad(elevation_textures, vec2<i32>(ij1.x, ij1.y), index.x, 0));
+
+    return mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y);
+}
+
+fn decode_elevation(e: vec4<f32>) -> f32 {
+    let rgb = round(e.rgb * 255.0);
+    return (rgb.r * 65536.0 + rgb.g * 256.0 + rgb.b) / 10.0 - 10000.0;
 }
 
 struct PickOutput {
