@@ -30,12 +30,7 @@ export const createImageTexture = ({
       const pixel = new Uint8Array(
         resolve(image) ? [0, 0, 0, 0] : [255, 255, 255, 255],
       );
-      device.queue.writeTexture(
-        { texture },
-        pixel,
-        { bytesPerRow: 4 },
-        [1, 1],
-      );
+      device.queue.writeTexture({ texture }, pixel, { bytesPerRow: 4 }, [1, 1]);
       return texture;
     }
 
