@@ -36,10 +36,13 @@
     "@gribbet/vite-config": "^1.0.7",
     "@webgpu/types": "^0.1.74",
     "cpx2": "^9.1.1",
-    "typescript": "^7.0.2",
-    "vite-plus": "^1.9.0"
+    "typescript": "^7.1.2",
+    "vite-plus": "^1.11.1"
   },
   "peerDependencies": {
     "signaloits": "^2.1.0"
+  },
+  "allowScripts": {
+    "fsevents": false
   }
 }
