@@ -1,4 +1,4 @@
-import { $, defer, signal } from "signaloits";
+import { $, defer, effect, signal } from "signaloits";
 import type { MaybeSignal } from "signaloits";
 
 import type { Vec2, View } from "./model";
@@ -22,21 +22,27 @@ export const createContext = (
   context.configure({ device, format, alphaMode: "opaque" });
 
   const devicePixelRatio = window.devicePixelRatio || 1;
-  const [size, setSize] = signal<Vec2>([0, 0]);
-  const toTextureSize = ([width, height]: Vec2): Vec2 => [
-    Math.max(1, Math.round(width * devicePixelRatio)),
-    Math.max(1, Math.round(height * devicePixelRatio)),
-  ];
-  const textureSize = $(() => toTextureSize(size()));
+  const [width, setWidth] = signal(0);
+  const [height, setHeight] = signal(0);
+  const size = $((): Vec2 => [width(), height()]);
+  const textureWidth = $(() =>
+    Math.max(1, Math.round(width() * devicePixelRatio)),
+  );
+  const textureHeight = $(() =>
+    Math.max(1, Math.round(height() * devicePixelRatio)),
+  );
+  const textureSize = $((): Vec2 => [textureWidth(), textureHeight()]);
 
   const resize = ({ width, height }: { width: number; height: number }) => {
-    setSize([width, height]);
-    const [textureWidth, textureHeight] = toTextureSize([width, height]);
-    element.width = textureWidth;
-    element.height = textureHeight;
+    setWidth(width);
+    setHeight(height);
   };
 
   resize(element.getBoundingClientRect());
+  effect(() => {
+    element.width = textureWidth();
+    element.height = textureHeight();
+  });
 
   const observer = new ResizeObserver(([entry]) => {
     if (!entry) return;
