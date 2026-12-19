@@ -102,7 +102,11 @@ export const createTextureGroup = ({
   const ensureSize = (w: number, h: number) => {
     const [width, height, layers] = untrack(extent);
     if (w <= width && h <= height) return false;
-    setExtent([Math.max(w, width), Math.max(h, height), layers]);
+    setExtent([
+      Math.max(nextPowerOfTwo(w), width),
+      Math.max(nextPowerOfTwo(h), height),
+      layers,
+    ]);
     return true;
   };
 
@@ -230,3 +234,5 @@ export const createTextureGroup = ({
     texture,
   };
 };
+
+const nextPowerOfTwo = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));
