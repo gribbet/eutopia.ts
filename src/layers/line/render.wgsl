@@ -184,7 +184,7 @@ fn sample_line_texture(in: VertexOut) -> vec4<f32> {
     let wrapped = clamp(vec2<f32>(fract(in.uv.x), in.uv.y), half_texel, 1.0 - half_texel) * (size / tex_size);
     let uv = vec2<f32>(select(wrapped.x, in.uv.x, size.x == tex_size.x), wrapped.y);
     let sampled = textureSample(textures, image_sampler, uv, max(in.texture, 0));
-    return select(vec4<f32>(1.0), sampled, in.texture >= 0);
+    return select(vec4<f32>(0.0), sampled, in.texture >= 0);
 }
 
 @fragment

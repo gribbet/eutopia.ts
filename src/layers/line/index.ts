@@ -22,6 +22,9 @@ import { loadTextureImage } from "../../texture-loader";
 import { createLayerRenderer } from "../common";
 import type { CommonLayerProps } from "../common";
 
+const whiteImage =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=";
+
 export type Line = PickHandlers & {
   vertices: readonly Vec3[];
   color?: Vec4;
@@ -156,7 +159,7 @@ export const line = createLayerType<LineProps>(
         outline,
         ...rest
       } = resolve(entry);
-      const metadata = textureGroup.get(image);
+      const metadata = textureGroup.get($(() => resolve(image) || whiteImage));
       return {
         vertices,
         color,
@@ -217,11 +220,7 @@ export const line = createLayerType<LineProps>(
 
     const update = () => {
       textureGroup.ensure([
-        ...new Set(
-          resolve(lines)
-            .map(_ => resolve(_.image))
-            .filter((_): _ is string => !!_),
-        ),
+        ...new Set(resolve(lines).map(_ => resolve(_.image) || whiteImage)),
       ]);
       vertexStorage.flush();
       lineStorage.flush();
