@@ -27,6 +27,7 @@ fn tile_elevation(tile: vec3<u32>) -> f32 {
     }
     return elevation;
 }
+
 fn tile_local(tile: vec3<u32>) -> vec3<f32> {
     let shift = 31u - tile.z;
     let position = Position(tile.x << shift, tile.y << shift, tile_elevation(tile));

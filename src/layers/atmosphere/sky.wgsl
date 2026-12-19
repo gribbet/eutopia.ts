@@ -168,10 +168,10 @@ fn render(input: VertexOut) -> RenderOutput {
     let along = dot(input.camera, ray);
     let perpendicular = input.camera - ray * along;
     let discriminant = RADIUS * RADIUS - dot(perpendicular, perpendicular);
-    let edgeWidth = max(fwidth(discriminant), 1.0);
-    var groundFade = 1.0;
+    let ground_edge_width = max(fwidth(discriminant), 1.0);
+    var ground_fade = 1.0;
     if ground.x > 0.0 && ground.y >= ground.x {
-        groundFade = 1.0 - smoothstep(0.0, edgeWidth, discriminant);
+        ground_fade = 1.0 - smoothstep(0.0, ground_edge_width, discriminant);
     }
 
     let sky = sample_sky(input.camera, ray);
@@ -188,7 +188,7 @@ fn render(input: VertexOut) -> RenderOutput {
     let inner_halo = exp(-sun_angle / (0.7 * PI / 180.0));
     let outer_halo = exp(-sun_angle / (2.0 * PI / 180.0));
     let sun_color = vec3<f32>(2.0, 1.85, 1.55) * disk * limb + vec3<f32>(0.13, 0.075, 0.035) * inner_halo + vec3<f32>(0.025, 0.035, 0.06) * outer_halo;
-    let output = sky_render_output(vec4<f32>((sky.rgb + sun_color) * groundFade, sky.a * groundFade));
+    let output = sky_render_output(vec4<f32>((sky.rgb + sun_color) * ground_fade, sky.a * ground_fade));
     if output.color.a <= 0.0001 { discard; }
     return output;
 }
