@@ -1,9 +1,20 @@
+@import "./switcher.css";
+
+:root {
+  --cyan: #40d1ff;
+  --periwinkle: #6b9eff;
+  --violet: #c28cff;
+}
+
 body {
   margin: 0;
   overflow: hidden;
+  background: #000;
+  font-family: system-ui, sans-serif;
 }
 
 canvas {
+  display: block;
   width: 100vw;
   height: 100vh;
 }

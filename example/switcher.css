@@ -1,0 +1,53 @@
+.switcher {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: stretch;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(8, 10, 14, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  z-index: 10;
+
+  button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: rgba(255, 255, 255, 0.56);
+    font:
+      500 13px / 1 system-ui,
+      sans-serif;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 13px 20px;
+    cursor: pointer;
+    user-select: none;
+    transition:
+      color 160ms ease,
+      background-color 160ms ease;
+
+    & + button {
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    &:hover {
+      color: rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--violet);
+      outline-offset: -2px;
+    }
+
+    &.active {
+      color: var(--violet);
+      background: rgba(194, 140, 255, 0.14);
+    }
+  }
+}
