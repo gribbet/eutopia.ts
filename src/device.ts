@@ -6,6 +6,11 @@ export const createDevice = async () => {
   if (!adapter) throw new Error("No WebGPU adapter found");
 
   return await adapter.requestDevice({
-    requiredLimits: { maxTextureArrayLayers: imageryTextureLayers },
+    requiredLimits: {
+      maxTextureArrayLayers: Math.min(
+        imageryTextureLayers,
+        adapter.limits.maxTextureArrayLayers,
+      ),
+    },
   });
 };
