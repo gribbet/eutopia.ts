@@ -141,11 +141,9 @@ export const terrain = createLayerType<TerrainProps>(
 );
 
 const estimateImageryLayers = ([width, height]: Vec2) => {
-  const tilesPerMegapixel = 50;
-  const minLayers = 128;
-  const target = Math.max(
-    minLayers,
-    ((width * height) / 1_000_000) * tilesPerMegapixel,
-  );
+  const baseLayers = 192;
+  const tilesPerMegapixel = 55;
+  const target =
+    baseLayers + ((width * height) / 1_000_000) * tilesPerMegapixel;
   return 2 ** Math.ceil(Math.log2(target));
 };
