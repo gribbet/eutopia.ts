@@ -2,6 +2,7 @@
   "name": "eutopia.ts",
   "version": "0.0.0-development",
   "description": "A TypeScript WebGPU library for rendering interactive worlds.",
+  "homepage": "https://gribbet.github.io/eutopia.ts/",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -30,6 +31,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
+    "signaloits": "^2.1.0",
     "wgpu-matrix": "^3.4.2"
   },
   "devDependencies": {
@@ -38,9 +40,6 @@
     "cpx2": "^9.1.1",
     "typescript": "^7.1.2",
     "vite-plus": "^1.11.1"
-  },
-  "peerDependencies": {
-    "signaloits": "^2.1.0"
   },
   "allowScripts": {
     "fsevents": false
