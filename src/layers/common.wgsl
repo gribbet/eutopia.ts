@@ -1,5 +1,6 @@
 const PI = radians(180.);
 const ONE = 2147483648.0;
+const MAX_COORD = 0x7fffffffu;
 const RADIUS = 6371000.0;
 const CIRCUMFERENCE = 2.0 * PI * RADIUS;
 const SPHERICAL_DISTANCE = 10000.0;
@@ -78,13 +79,18 @@ fn position_from_flat_local(local: vec3<f32>, center: Position) -> Position {
 
     let mercator_delta = local.xy / (CIRCUMFERENCE * cos_lat * vec2<f32>(1.0, -1.0));
     let delta_i = vec2<i32>(round(mercator_delta * ONE));
-    let center_i = bitcast<vec2<i32>>(vec2<u32>(center.x, center.y));
-    let xy = bitcast<vec2<u32>>(center_i + delta_i);
+    let x = (center.x + bitcast<u32>(delta_i.x)) & MAX_COORD;
+    let y_raw = center.y + bitcast<u32>(delta_i.y);
+    let y = select(
+        min(y_raw, MAX_COORD),
+        select(y_raw, 0u, y_raw > MAX_COORD),
+        delta_i.y < 0,
+    );
 
     let drop = dot(local.xy, local.xy) / (2.0 * RADIUS);
     let z = local.z + center.z + drop;
 
-    return Position(xy.x, xy.y, z);
+    return Position(x, y, z);
 }
 
 fn position_from_spherical_local(local: vec3<f32>, center: Position) -> Position {
@@ -108,9 +114,9 @@ fn position_from_spherical_local(local: vec3<f32>, center: Position) -> Position
     );
 
     let delta_x = i32(round(d_lon / (2.0 * PI) * ONE));
-    let x = center.x + bitcast<u32>(delta_x);
+    let x = (center.x + bitcast<u32>(delta_x)) & MAX_COORD;
     let mercator_y = (0.5 - log(tan(PI / 4.0 + lat / 2.0)) / (2.0 * PI)) * ONE;
-    let y = u32(round(clamp(mercator_y, 0.0, ONE)));
+    let y = min(u32(round(clamp(mercator_y, 0.0, ONE))), MAX_COORD);
 
     return Position(x, y, radius - RADIUS);
 }
@@ -175,12 +181,7 @@ struct RenderOutput {
 
 fn pack_pick(local: vec3<f32>, id: u32) -> PickOutput {
     let p = position_from_local(local, view.center);
-    let xy = vec2<u32>(clamp(
-        vec2<f32>(vec2<u32>(p.x, p.y)),
-        vec2<f32>(0.0),
-        vec2<f32>(ONE - 1.0),
-    ));
-    return PickOutput(xy, p.z, id);
+    return PickOutput(vec2<u32>(p.x & MAX_COORD, min(p.y, MAX_COORD)), p.z, id);
 }
 
 fn pick_output(local: vec3<f32>, id: u32) -> PickOutput {
