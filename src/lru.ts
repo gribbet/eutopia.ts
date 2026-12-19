@@ -21,6 +21,13 @@ export const createLru = <K, V>({
   const isExpired = (timestamp: number) =>
     maxAge !== undefined && Date.now() - timestamp > maxAge;
 
+  const touch = (key: K, entry: { value: V; timestamp: number }) => {
+    entry.timestamp = Date.now();
+    if (mapping.size <= 1) return;
+    mapping.delete(key);
+    mapping.set(key, entry);
+  };
+
   const get = (key: K): V | undefined => {
     const entry = mapping.get(key);
     if (!entry) return undefined;
@@ -30,14 +37,18 @@ export const createLru = <K, V>({
       return undefined;
     }
 
-    mapping.delete(key);
-    mapping.set(key, { ...entry, timestamp: Date.now() });
+    touch(key, entry);
     return entry.value;
   };
 
   const set = (key: K, value: V) => {
-    if (mapping.has(key)) mapping.delete(key);
-    else if (mapping.size >= maxSize) {
+    const existing = mapping.get(key);
+    if (existing) {
+      existing.value = value;
+      touch(key, existing);
+      return;
+    }
+    if (mapping.size >= maxSize) {
       const firstKey = mapping.keys().next().value;
       if (firstKey !== undefined) evict(firstKey);
     }

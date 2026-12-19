@@ -106,12 +106,15 @@ export const createTextureGroup = ({
     return true;
   };
 
+  let loading = 0;
+
   const doLoad = async (
     key: string,
     index: number,
     signal: AbortSignal,
   ): Promise<number | undefined> => {
     const { mapping, release } = untrack(cache);
+    loading++;
     try {
       const source = await load(key, signal);
       signal.throwIfAborted();
@@ -154,12 +157,20 @@ export const createTextureGroup = ({
       mapping.set(key, { failed: Date.now() + retryDelay });
       console.warn("Failed to load texture", error);
       return undefined;
+    } finally {
+      loading--;
     }
   };
 
   const ensure = (keys: readonly string[]) => {
     ensureLayers(keys.length);
     const { layers, mapping } = untrack(cache);
+    if (
+      loading === 0 &&
+      keys.length <= layers &&
+      keys.every(key => mapping.get(key)?.index !== undefined)
+    )
+      return;
     const current = new Set(mapping.keys());
     keys = keys
       .toSorted((a, b) => Number(current.has(b)) - Number(current.has(a)))
@@ -176,7 +187,7 @@ export const createTextureGroup = ({
     const { acquire, mapping } = untrack(cache);
     const current = mapping.get(key);
     if (current?.failed && current.failed > Date.now()) return;
-    if (current?.index !== undefined) return mapping.set(key, current);
+    if (current?.index !== undefined) return;
 
     const index = acquire();
     if (index === undefined) {
