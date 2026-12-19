@@ -27,10 +27,12 @@ export const createImageTexture = ({
           GPUTextureUsage.COPY_DST |
           GPUTextureUsage.RENDER_ATTACHMENT,
       });
-      const whitePixel = new Uint8Array([255, 255, 255, 255]);
+      const pixel = new Uint8Array(
+        resolve(image) ? [0, 0, 0, 0] : [255, 255, 255, 255],
+      );
       device.queue.writeTexture(
         { texture },
-        whitePixel,
+        pixel,
         { bytesPerRow: 4 },
         [1, 1],
       );
