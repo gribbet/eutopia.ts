@@ -14,15 +14,19 @@ export const createDataBuffer = (
   usage: GPUBufferUsageFlags,
   data: ArrayBufferView,
 ) => {
+  const { buffer: source, byteOffset, byteLength } = data;
+  const size = (byteLength + 3) & ~3;
   const buffer = createBuffer(device, {
-    size: (data.byteLength + 3) & ~3,
+    size,
     usage: usage | GPUBufferUsage.COPY_DST,
-    mappedAtCreation: true,
   });
-  new Uint8Array(buffer.getMappedRange()).set(
-    new Uint8Array(data.buffer, data.byteOffset, data.byteLength),
-  );
-  buffer.unmap();
+  if (size === byteLength)
+    device.queue.writeBuffer(buffer, 0, source, byteOffset, byteLength);
+  else {
+    const padded = new Uint8Array(size);
+    padded.set(new Uint8Array(source, byteOffset, byteLength));
+    device.queue.writeBuffer(buffer, 0, padded);
+  }
   return buffer;
 };
 
