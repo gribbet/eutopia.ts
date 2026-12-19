@@ -1,30 +1,26 @@
-import { defer, effect, signal } from "signaloits";
-import type { Signal } from "signaloits";
+import { defer, effect, resolve, signal } from "signaloits";
+import type { MaybeSignal, Signal } from "signaloits";
 
 export const createRenderPipelineAsync = (
   device: GPUDevice,
-  descriptor: () => GPURenderPipelineDescriptor | undefined,
+  descriptor: MaybeSignal<GPURenderPipelineDescriptor>,
 ): Signal<GPURenderPipeline | undefined> =>
   createAsyncPipeline(descriptor, _ => device.createRenderPipelineAsync(_));
 
 export const createComputePipelineAsync = (
   device: GPUDevice,
-  descriptor: () => GPUComputePipelineDescriptor | undefined,
+  descriptor: MaybeSignal<GPUComputePipelineDescriptor>,
 ): Signal<GPUComputePipeline | undefined> =>
   createAsyncPipeline(descriptor, _ => device.createComputePipelineAsync(_));
 
 const createAsyncPipeline = <Descriptor, Pipeline>(
-  descriptor: () => Descriptor | undefined,
+  descriptor: MaybeSignal<Descriptor>,
   create: (descriptor: Descriptor) => Promise<Pipeline>,
 ): Signal<Pipeline | undefined> => {
   const [pipeline, setPipeline] = signal<Pipeline | undefined>(undefined);
 
   effect(() => {
-    const desc = descriptor();
-    if (desc === undefined) {
-      setPipeline(() => undefined);
-      return;
-    }
+    const resolved = resolve(descriptor);
 
     let cancelled = false;
     defer(() => {
@@ -33,7 +29,7 @@ const createAsyncPipeline = <Descriptor, Pipeline>(
 
     const compile = async () => {
       try {
-        const next = await create(desc);
+        const next = await create(resolved);
         if (!cancelled) setPipeline(() => next);
       } catch (error) {
         if (!cancelled) throw error;

@@ -79,45 +79,51 @@ export const createLayerRenderer = ({
 
   const module = device.createShaderModule({ code: commonShader + shader });
 
-  const pipeline = createRenderPipelineAsync(device, () => ({
-    layout: pipelineLayout,
-    vertex: { module, entryPoint: "vertex", buffers },
-    primitive: { topology },
-    depthStencil: depthStencil(),
-    fragment: {
-      module,
-      entryPoint: "render",
-      constants,
-      targets: [
-        {
-          format,
-          blend: alphaBlend,
-        },
-        {
-          format: "rgba8unorm",
-          blend: alphaBlend,
-        },
-      ],
-    },
-    multisample: { count: sampleCount },
-  }));
+  const pipeline = createRenderPipelineAsync(
+    device,
+    $(() => ({
+      layout: pipelineLayout,
+      vertex: { module, entryPoint: "vertex", buffers },
+      primitive: { topology },
+      depthStencil: depthStencil(),
+      fragment: {
+        module,
+        entryPoint: "render",
+        constants,
+        targets: [
+          {
+            format,
+            blend: alphaBlend,
+          },
+          {
+            format: "rgba8unorm",
+            blend: alphaBlend,
+          },
+        ],
+      },
+      multisample: { count: sampleCount },
+    })),
+  );
 
-  const pickPipeline = createRenderPipelineAsync(device, () => ({
-    layout: pipelineLayout,
-    vertex: { module, entryPoint: "vertex", buffers },
-    primitive: { topology },
-    depthStencil: pickDepthStencil(),
-    fragment: {
-      module,
-      entryPoint: "pick",
-      targets: [
-        { format: "rg32uint" },
-        { format: "r32float" },
-        { format: "r32uint" },
-      ],
-    },
-    multisample: { count: 1 },
-  }));
+  const pickPipeline = createRenderPipelineAsync(
+    device,
+    $(() => ({
+      layout: pipelineLayout,
+      vertex: { module, entryPoint: "vertex", buffers },
+      primitive: { topology },
+      depthStencil: pickDepthStencil(),
+      fragment: {
+        module,
+        entryPoint: "pick",
+        targets: [
+          { format: "rg32uint" },
+          { format: "r32float" },
+          { format: "r32uint" },
+        ],
+      },
+      multisample: { count: 1 },
+    })),
+  );
 
   const render = (pass: GPURenderPassEncoder) => {
     const pipeline_ = pipeline();

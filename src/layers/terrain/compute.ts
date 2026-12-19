@@ -72,14 +72,14 @@ export const createComputePipeline = ({
   });
 
   const module = device.createShaderModule({ code: shader });
-  const pipeline = createComputePipelineAsync(device, () => ({
+  const pipeline = createComputePipelineAsync(device, {
     layout: pipelineLayout,
     compute: {
       module,
       entryPoint: "main",
       constants: { device_pixel_ratio: devicePixelRatio },
     },
-  }));
+  });
 
   const countReadBuffer = createDataBuffer(
     device,

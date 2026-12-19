@@ -4,7 +4,7 @@ import { createRenderPipelineAsync } from "./pipeline";
 export const createMipmapper = (device: GPUDevice) => {
   const module = device.createShaderModule({ code: shader });
 
-  const pipeline = createRenderPipelineAsync(device, () => ({
+  const pipeline = createRenderPipelineAsync(device, {
     layout: "auto",
     vertex: { module, entryPoint: "vertex" },
     fragment: {
@@ -12,7 +12,7 @@ export const createMipmapper = (device: GPUDevice) => {
       entryPoint: "fragment",
       targets: [{ format: "rgba8unorm" }],
     },
-  }));
+  });
 
   const sampler = device.createSampler({
     minFilter: "linear",

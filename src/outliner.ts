@@ -56,7 +56,7 @@ export const createOutliner = (context: Context) => {
   );
 
   const module = device.createShaderModule({ code: shader });
-  const pipeline = createRenderPipelineAsync(device, () => ({
+  const pipeline = createRenderPipelineAsync(device, {
     layout: device.createPipelineLayout({
       bindGroupLayouts: [bindGroupLayout],
     }),
@@ -72,7 +72,7 @@ export const createOutliner = (context: Context) => {
         },
       ],
     },
-  }));
+  });
 
   const attachment = (): GPURenderPassColorAttachment => ({
     view: outlineView(),
