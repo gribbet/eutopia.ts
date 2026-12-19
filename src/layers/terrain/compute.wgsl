@@ -8,8 +8,6 @@
 
 override device_pixel_ratio: f32 = 1.0;
 
-const VIEW_MARGIN = 1.1;
-
 fn tile_elevation(tile: vec3<u32>) -> f32 {
     let size = arrayLength(&elevation_cache);
     let h = index_hash(tile, size);
@@ -44,8 +42,10 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let pixel_scale = max(round(view.screen_size * device_pixel_ratio), vec2<f32>(1.0)) * 0.5;
     let spherical = view.distance >= SPHERICAL_DISTANCE;
     let sphere_offset = vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
-    let forward = vec3<f32>(view.projection[0][3], view.projection[1][3], view.projection[2][3]);
-    let camera = -forward * view.projection[3][3] + sphere_offset;
+    let rows = transpose(view.projection);
+    let planes = frustum_planes(rows);
+    let camera = -rows[3].xyz * rows[3].w + sphere_offset;
+    let camera_distance = length(camera);
 
     var stack: array<vec3<u32>, 256>;
     var index = 1u;
@@ -68,14 +68,24 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
         let l3 = tile_local(vec3<u32>(x, y + 1, z));
         let l4 = tile_local(vec3<u32>(x + 1, y + 1, z));
 
-        let facing = vec4<f32>(
-            dot(l1 + sphere_offset, camera),
-            dot(l2 + sphere_offset, camera),
-            dot(l3 + sphere_offset, camera),
-            dot(l4 + sphere_offset, camera),
-        );
-        if !inside && spherical && z >= 2u && all(facing < vec4(0.0)) {
-            continue;
+        if !inside {
+            if spherical && z < 6u {
+                let center = tile_local(vec3<u32>(2u * x + 1u, 2u * y + 1u, z + 1u));
+                let radius = max(
+                    max(length(l1 - center), length(l2 - center)),
+                    max(length(l3 - center), length(l4 - center)),
+                );
+                let behind_horizon = dot(center + sphere_offset, camera) + radius * camera_distance < RADIUS * RADIUS;
+                if behind_horizon || sphere_outside_frustum(center, radius, planes) {
+                    continue;
+                }
+            } else {
+                let min_z = min(min(l1.z, l2.z), min(l3.z, l4.z));
+                let max_z = max(max(l1.z, l2.z), max(l3.z, l4.z));
+                if quad_outside_frustum(array<vec3<f32>, 4>(l1, l2, l3, l4), max_z - min_z, planes) {
+                    continue;
+                }
+            }
         }
 
         let c1 = view.projection * vec4<f32>(l1, 1.0);
@@ -83,15 +93,8 @@ fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
         let c3 = view.projection * vec4<f32>(l3, 1.0);
         let c4 = view.projection * vec4<f32>(l4, 1.0);
 
-        let cx = vec4<f32>(c1.x, c2.x, c3.x, c4.x);
-        let cy = vec4<f32>(c1.y, c2.y, c3.y, c4.y);
         let cz = vec4<f32>(c1.z, c2.z, c3.z, c4.z);
         let cw = vec4<f32>(c1.w, c2.w, c3.w, c4.w);
-
-        let outside_view = all(cx > cw * VIEW_MARGIN) || all(cx < -cw * VIEW_MARGIN) || all(cy > cw * VIEW_MARGIN) || all(cy < -cw * VIEW_MARGIN) || all(cz > cw) || all(cz < vec4(0.0)) || all(cw <= vec4(0.0));
-        if !inside && outside_view {
-            continue;
-        }
 
         var subdivide = false;
         if z < 2 || any(cw <= vec4(0.0)) || any(cz <= vec4(0.0)) {
@@ -181,4 +184,47 @@ fn lookup(tile: vec3<u32>, map: ptr<storage, array<MapEntry>, read>) -> vec2<u32
         current = downsample_tile(current, 1u);
     }
     return vec2<u32>(0xffffffffu, 0u);
+}
+
+fn normalize_plane(p: vec4<f32>) -> vec4<f32> {
+    return p / length(p.xyz);
+}
+
+fn frustum_planes(rows: mat4x4<f32>) -> array<vec4<f32>, 6> {
+    const view_margin = 1.05;
+    return array<vec4<f32>, 6>(
+        normalize_plane(rows[3] * view_margin + rows[0]),
+        normalize_plane(rows[3] * view_margin - rows[0]),
+        normalize_plane(rows[3] * view_margin + rows[1]),
+        normalize_plane(rows[3] * view_margin - rows[1]),
+        normalize_plane(rows[2]),
+        normalize_plane(rows[3] - rows[2]),
+    );
+}
+
+fn sphere_outside_frustum(center: vec3<f32>, radius: f32, planes: array<vec4<f32>, 6>) -> bool {
+    for (var i = 0u; i < 6u; i++) {
+        let p = planes[i];
+        if dot(p.xyz, center) + p.w < -radius {
+            return true;
+        }
+    }
+    return false;
+}
+
+fn quad_outside_frustum(corners: array<vec3<f32>, 4>, relief: f32, planes: array<vec4<f32>, 6>) -> bool {
+    for (var i = 0u; i < 6u; i++) {
+        let p = planes[i];
+        let limit = -p.w - abs(p.z) * relief;
+        let d = vec4<f32>(
+            dot(p.xyz, corners[0]),
+            dot(p.xyz, corners[1]),
+            dot(p.xyz, corners[2]),
+            dot(p.xyz, corners[3]),
+        );
+        if all(d < vec4<f32>(limit)) {
+            return true;
+        }
+    }
+    return false;
 }
