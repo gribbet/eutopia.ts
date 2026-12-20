@@ -36,11 +36,11 @@ export const createPrecisionDemo = (): Demo => {
     position: move(origin, [radius, radius * 0.32, 0]),
     size: radius * 0.16,
     font: "system-ui, sans-serif",
-    fontSize: 48,
+    fontSize: 16,
     color: white,
     outline,
     minScale: 0,
-    maxScale: 0.34,
+    maxScale: 1,
   }));
 
   const layers = [

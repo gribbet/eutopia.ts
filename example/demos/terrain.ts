@@ -48,11 +48,11 @@ export const createTerrainDemo = (): Demo => {
       position: [lon, lat, elev + 560] as Vec3,
       size: 240,
       font: "system-ui, sans-serif",
-      fontSize: 48,
+      fontSize: 24,
       color: cyan,
       outline,
       minScale: 0,
-      maxScale: 0.5,
+      maxScale: 1,
     };
   });
 
