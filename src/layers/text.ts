@@ -1,4 +1,4 @@
-import { effect, map, resolve, signal } from "signaloits";
+import { $, effect, map, resolve, signal } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLatest, createLayer, createLayerType } from "../common";
@@ -25,19 +25,26 @@ export type TextProps = CommonLayerProps & {
 
 export const text = createLayerType<TextProps>(
   (context, { entries, ...props }) => {
+    const { devicePixelRatio } = context;
     const billboards = map(entries, entry => {
       const [image, setImage] = signal<string>("");
-      const { text, font, fontSize, ...rest } = resolve(entry);
+      const { text, font, fontSize, minScale, maxScale, ...rest } =
+        resolve(entry);
       const createTextImage_ = createLatest(createTextImage);
       effect(() => {
         void createTextImage_({
           text: resolve(text),
           font: resolve(font),
-          fontSize: resolve(fontSize),
+          fontSize: resolve(fontSize) * devicePixelRatio,
         }).then(_ => _ !== undefined && setImage(_));
       });
 
-      return { ...rest, image };
+      return {
+        ...rest,
+        image,
+        minScale: $(() => resolve(minScale) / devicePixelRatio),
+        maxScale: $(() => resolve(maxScale) / devicePixelRatio),
+      };
     });
 
     return createLayer(context, billboard({ billboards, ...props }));
