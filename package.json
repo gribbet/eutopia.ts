@@ -30,14 +30,17 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "signaloits": "^2.1.2",
     "wgpu-matrix": "^3.4.2"
   },
   "devDependencies": {
     "@gribbet/vite-config": "^1.0.7",
     "@webgpu/types": "^0.1.74",
+    "signaloits": "^2.1.2",
     "typescript": "^7.1.2",
     "vite-plus": "^1.11.1"
+  },
+  "peerDependencies": {
+    "signaloits": "^2"
   },
   "allowScripts": {
     "fsevents": false

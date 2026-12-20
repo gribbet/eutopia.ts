@@ -8,6 +8,7 @@
     "preview": "vp preview"
   },
   "dependencies": {
-    "eutopia.ts": "file:.."
+    "eutopia.ts": "file:..",
+    "signaloits": "^2.1.2"
   }
 }

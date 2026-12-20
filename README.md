@@ -16,7 +16,7 @@ A TypeScript WebGPU library for rendering interactive worlds.
 ## Installation
 
 ```sh
-npm install eutopia.ts
+npm install eutopia.ts signaloits
 ```
 
 ## Layers
