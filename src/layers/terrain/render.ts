@@ -92,7 +92,7 @@ export const createRenderPipeline = ({
   const resolution = $(() => {
     const { width, height } = elevationTextures();
     const size = Math.max(width, height);
-    return Math.max(32, Math.floor(size / 2 ** (terrainDownsample + 1)));
+    return Math.max(32, Math.floor(size / 2 ** terrainDownsample));
   });
 
   const mesh = $(() => createMesh(device, resolution()));
