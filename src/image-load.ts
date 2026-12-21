@@ -29,22 +29,19 @@ const createImageLoad = (url: string) => {
   const worker = getWorker();
   const { promise, resolve, reject } = Promise.withResolvers<TextureImage>();
   const abortController = new AbortController();
-  let complete = false;
+  let isComplete = false;
 
-  const handler = ({ data }: MessageEvent<WorkerResponse>) => {
-    if (url !== data.url) return;
-    complete = true;
+  const complete = (image?: TextureImage) => {
+    if (isComplete) return;
+    isComplete = true;
     loads.delete(url);
     abortController.abort();
-    if (data.image) resolve(data.image);
+    if (image) resolve(image);
     else reject(new Error(`Failed to load image: ${url}`));
   };
-  worker.addEventListener("message", handler, {
-    signal: abortController.signal,
-  });
 
   const cancel = (signal?: AbortSignal) => {
-    complete = true;
+    isComplete = true;
     loads.delete(url);
     abortController.abort();
     reject(signal?.reason);
@@ -65,19 +62,25 @@ const createImageLoad = (url: string) => {
   };
   const release = (signal?: AbortSignal) => {
     count--;
-    if (count === 0 && !complete) cancel(signal);
+    if (count === 0 && !isComplete) cancel(signal);
   };
 
-  return { promise, acquire };
+  return { promise, acquire, complete };
 };
 
 let worker: Worker | undefined;
-const getWorker = () =>
-  (worker ??= new Worker(
+const getWorker = () => {
+  if (worker) return worker;
+  worker = new Worker(
     URL.createObjectURL(
       new Blob([`(${workerMain.toString()})()`], { type: "text/javascript" }),
     ),
-  ));
+  );
+  worker.addEventListener("message", ({ data }: MessageEvent<WorkerResponse>) =>
+    loads.get(data.url)?.complete(data.image),
+  );
+  return worker;
+};
 
 const workerMain = () => {
   const controllers = new Map<string, AbortController>();
