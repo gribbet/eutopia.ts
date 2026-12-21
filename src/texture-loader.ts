@@ -1,16 +1,14 @@
-import type { TextureImage } from "./image-load";
 import { createMipmapper } from "./mipmapper";
 
-export type { TextureImage };
-
 export type TextureCopy = {
-  type: "copy";
   layer: number;
   origin: [x: number, y: number];
   size: [width: number, height: number];
 };
 
-export type TextureSource = TextureImage | TextureCopy;
+type TextureSource =
+  | { type: "image"; image: ImageData }
+  | { type: "copy"; copy: TextureCopy };
 
 export type TextureLoader = ReturnType<typeof createTextureLoader>;
 
@@ -26,12 +24,12 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
   };
   const loads: Load[] = [];
 
-  const load = async (
+  const enqueue = async (
     texture: GPUTexture,
     source: TextureSource,
-    mipLevel = 0,
-    layer = 0,
-    generateMipmaps = false,
+    mipLevel: number,
+    layer: number,
+    generateMipmaps: boolean,
     signal?: AbortSignal,
   ) => {
     signal?.throwIfAborted();
@@ -57,14 +55,45 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
     return promise;
   };
 
+  const load = (
+    texture: GPUTexture,
+    image: ImageData,
+    mipLevel = 0,
+    layer = 0,
+    generateMipmaps = false,
+    signal?: AbortSignal,
+  ) =>
+    enqueue(
+      texture,
+      { type: "image", image },
+      mipLevel,
+      layer,
+      generateMipmaps,
+      signal,
+    );
+
+  const copy = (
+    texture: GPUTexture,
+    source: TextureCopy,
+    mipLevel = 0,
+    layer = 0,
+    generateMipmaps = false,
+    signal?: AbortSignal,
+  ) =>
+    enqueue(
+      texture,
+      { type: "copy", copy: source },
+      mipLevel,
+      layer,
+      generateMipmaps,
+      signal,
+    );
+
   const upload = (entry: Load, encoder: GPUCommandEncoder) => {
     try {
       const { texture, source, mipLevel, layer, generateMipmaps } = entry;
       if (source.type === "image") {
-        const {
-          data,
-          size: [width, height],
-        } = source;
+        const { data, width, height } = source.image;
         device.queue.writeTexture(
           { texture, mipLevel, origin: { z: layer } },
           data,
@@ -76,7 +105,7 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
           layer: sourceLayer,
           origin: [ox, oy],
           size: [width, height],
-        } = source;
+        } = source.copy;
         encoder.copyTextureToTexture(
           { texture, mipLevel: 0, origin: [ox, oy, sourceLayer] },
           { texture, mipLevel, origin: [0, 0, layer] },
@@ -96,5 +125,5 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
     loads.splice(0, 16).forEach(entry => upload(entry, encoder));
   };
 
-  return { load, update };
+  return { load, copy, update };
 };

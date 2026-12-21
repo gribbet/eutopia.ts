@@ -3,17 +3,19 @@ import type { MaybeSignal } from "signaloits";
 
 import { mipLevelCount } from "./configuration";
 import type { Context } from "./context";
+import { loadImage } from "./image-load";
 import { createLru } from "./lru";
-import type { Vec2, Vec3 } from "./model";
+import type { ImageSource, Vec2, Vec3 } from "./model";
 import { createTexture } from "./texture";
-import type { TextureSource } from "./texture-loader";
+import type { TextureCopy } from "./texture-loader";
 
 export const createTextureGroup = ({
   context,
   layers = 4,
   size = [8, 8],
   mipmap = true,
-  load,
+  load = loadImage,
+  loadMipmaps,
   onLoad,
   onEvict,
 }: {
@@ -21,9 +23,19 @@ export const createTextureGroup = ({
   layers?: number;
   size?: Vec2;
   mipmap?: boolean;
-  load: (key: string, signal: AbortSignal) => Promise<readonly TextureSource[]>;
-  onLoad?: (key: string, index: number, width: number, height: number) => void;
-  onEvict?: (key: string, index: number) => void;
+  load?: (key: ImageSource, signal: AbortSignal) => Promise<ImageData>;
+  loadMipmaps?: (
+    key: ImageSource,
+    image: ImageData,
+    signal: AbortSignal,
+  ) => Promise<readonly TextureCopy[]>;
+  onLoad?: (
+    key: ImageSource,
+    index: number,
+    width: number,
+    height: number,
+  ) => void;
+  onEvict?: (key: ImageSource, index: number) => void;
 }) => {
   const { device, textureLoader } = context;
   const { maxTextureArrayLayers } = device.limits;
@@ -53,9 +65,9 @@ export const createTextureGroup = ({
     index: number;
     size: Vec2;
   };
-  const [entries, setEntries] = signal<
-    Record<string, TextureEntry | undefined>
-  >({});
+  const [entries, setEntries] = signal<ReadonlyMap<ImageSource, TextureEntry>>(
+    new Map(),
+  );
 
   const cache = $(() => {
     const [, , layers] = extent();
@@ -73,14 +85,15 @@ export const createTextureGroup = ({
       failed?: number;
       ready?: Promise<number | undefined>;
     };
-    const mapping = createLru<string, Entry>({
+    const mapping = createLru<ImageSource, Entry>({
       maxSize: layers,
       onEvict: (key, { index, cancel }) => {
         if (cancel) return cancel();
         if (index === undefined) return;
         release(index);
-        const { [key]: _, ...rest } = untrack(entries);
-        setEntries(rest);
+        const next = new Map(untrack(entries));
+        next.delete(key);
+        setEntries(next);
         onEvict?.(key, index);
       },
     });
@@ -109,19 +122,16 @@ export const createTextureGroup = ({
   let loading = 0;
 
   const doLoad = async (
-    key: string,
+    key: ImageSource,
     index: number,
     signal: AbortSignal,
   ): Promise<number | undefined> => {
     const { mapping, release } = untrack(cache);
     loading++;
     try {
-      const source = await load(key, signal);
+      const image = await load(key, signal);
       signal.throwIfAborted();
-      const [first] = source;
-      if (!first) throw new Error(`Texture loader returned no images: ${key}`);
-
-      const [width, height] = first.size;
+      const { width, height } = image;
 
       if (ensureSize(width, height)) {
         ensureOne(key);
@@ -129,24 +139,42 @@ export const createTextureGroup = ({
       }
 
       const target = untrack(texture);
-      const images = source.slice(0, target.mipLevelCount);
+      const mipmaps = loadMipmaps
+        ? (await loadMipmaps(key, image, signal)).slice(
+            0,
+            target.mipLevelCount - 1,
+          )
+        : [];
+      signal.throwIfAborted();
 
-      await Promise.all(
-        images.map((image, mipLevel) =>
-          textureLoader.load(
+      await Promise.all([
+        textureLoader.load(
+          target,
+          image,
+          0,
+          index,
+          mipmaps.length === 0,
+          signal,
+        ),
+        ...mipmaps.map((copy, i) =>
+          textureLoader.copy(
             target,
-            image,
-            mipLevel,
+            copy,
+            i + 1,
             index,
-            mipLevel === images.length - 1,
+            i === mipmaps.length - 1,
             signal,
           ),
         ),
-      );
+      ]);
       signal.throwIfAborted();
 
       mapping.set(key, { index });
-      setEntries(_ => ({ ..._, [key]: { index, size: [width, height] } }));
+      setEntries(current => {
+        const next = new Map(current);
+        next.set(key, { index, size: [width, height] });
+        return next;
+      });
       onLoad?.(key, index, width, height);
       return index;
     } catch (error) {
@@ -162,7 +190,7 @@ export const createTextureGroup = ({
     }
   };
 
-  const ensure = (keys: readonly string[]) => {
+  const ensure = (keys: readonly ImageSource[]) => {
     ensureLayers(keys.length);
     const { layers, mapping } = untrack(cache);
     if (
@@ -182,7 +210,7 @@ export const createTextureGroup = ({
     keys.forEach(ensureOne);
   };
 
-  const ensureOne = (key: string) => {
+  const ensureOne = (key: ImageSource) => {
     const { acquire, release, mapping } = untrack(cache);
     const current = mapping.get(key);
     if (current?.failed && current.failed > Date.now()) return;
@@ -205,20 +233,21 @@ export const createTextureGroup = ({
     mapping.set(key, { index, cancel, ready: doLoad(key, index, signal) });
   };
 
-  const get = (key: MaybeSignal<string | undefined>) => {
-    let previous: string | undefined;
+  const get = (key: MaybeSignal<ImageSource | undefined>) => {
+    let previous: ImageSource | undefined;
     return $(() => {
       const target = resolve(key);
       if (!target) return (previous = undefined);
       const all = entries();
-      if (all[target]) previous = target;
-      return previous ? all[previous] : undefined;
+      if (all.has(target)) previous = target;
+      return previous ? all.get(previous) : undefined;
     });
   };
 
-  const waitFor = (key: string, signal?: AbortSignal) =>
+  const waitFor = (key: ImageSource, signal?: AbortSignal) =>
     withAbort(
-      untrack(entries)[key]?.index ?? untrack(cache).mapping.get(key)?.ready,
+      untrack(entries).get(key)?.index ??
+        untrack(cache).mapping.get(key)?.ready,
       signal,
     );
 

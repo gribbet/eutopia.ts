@@ -24,7 +24,7 @@ export type { TerrainProps } from "./layers/terrain";
 export { text } from "./layers/text";
 export type { TextEntry, TextProps } from "./layers/text";
 export * from "./math";
-export type { Vec2, Vec3, Vec4, View } from "./model";
+export type { ImageSource, Vec2, Vec3, Vec4, View } from "./model";
 export type { PickEvent, PickEventType, PickHandlers } from "./pick-registry";
 export type { PickResult } from "./picker";
 export * from "./transition";

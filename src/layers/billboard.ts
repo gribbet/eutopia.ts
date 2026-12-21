@@ -2,8 +2,7 @@ import { $, defer, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLayerType } from "../common";
-import { loadImage } from "../image-load";
-import type { Vec2, Vec3, Vec4 } from "../model";
+import type { ImageSource, Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
 import {
   createSlotAllocator,
@@ -21,7 +20,7 @@ import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";
 
 export type Billboard = PickHandlers & {
-  image: string;
+  image?: ImageSource;
   size: number;
   position: Vec3;
   offset?: Vec2;
@@ -63,10 +62,7 @@ export const billboard = createLayerType<BillboardProps>(
       },
     );
 
-    const textureGroup = createTextureGroup({
-      context,
-      load: async (url, signal) => [await loadImage(url, signal)],
-    });
+    const textureGroup = createTextureGroup({ context });
 
     const bindGroupLayout = device.createBindGroupLayout({
       entries: [
@@ -174,7 +170,7 @@ export const billboard = createLayerType<BillboardProps>(
       ...new Set(
         resolve(billboards)
           .map(_ => resolve(_.image))
-          .filter(_ => !!_),
+          .filter((_): _ is ImageSource => !!_),
       ),
     ]);
 

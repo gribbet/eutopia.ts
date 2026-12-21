@@ -2,9 +2,8 @@ import { $, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLayerType } from "../../common";
-import { loadImage } from "../../image-load";
 import { lngLatDistance } from "../../math";
-import type { Vec2, Vec3, Vec4 } from "../../model";
+import type { ImageSource, Vec2, Vec3, Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
 import {
   array,
@@ -28,7 +27,7 @@ export type Line = PickHandlers & {
   width: number;
   minWidthPixels?: number;
   maxWidthPixels?: number;
-  image?: string;
+  image?: ImageSource;
   imageSize?: number;
   imageOffset?: number;
 };
@@ -86,7 +85,6 @@ export const line = createLayerType<LineProps>(
     const textureGroup = createTextureGroup({
       context,
       mipmap: false,
-      load: async (url, signal) => [await loadImage(url, signal)],
     });
 
     const bindGroupLayout = device.createBindGroupLayout({
@@ -145,8 +143,11 @@ export const line = createLayerType<LineProps>(
       },
     });
 
-    const whiteImage =
-      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=";
+    const whiteImage = new ImageData(
+      new Uint8ClampedArray([255, 255, 255, 255]),
+      1,
+      1,
+    );
 
     const entries = map(lines, entry => {
       const {

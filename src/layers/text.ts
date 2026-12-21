@@ -1,7 +1,7 @@
-import { $, effect, map, resolve, signal } from "signaloits";
+import { $, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
-import { createLatest, createLayer, createLayerType } from "../common";
+import { createLayer, createLayerType } from "../common";
 import type { Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
 import { billboard } from "./billboard";
@@ -27,17 +27,15 @@ export const text = createLayerType<TextProps>(
   (context, { entries, ...props }) => {
     const { devicePixelRatio } = context;
     const billboards = map(entries, entry => {
-      const [image, setImage] = signal<string>("");
       const { text, font, fontSize, minScale, maxScale, ...rest } =
         resolve(entry);
-      const createTextImage_ = createLatest(createTextImage);
-      effect(() => {
-        void createTextImage_({
+      const image = $(() =>
+        createTextImage({
           text: resolve(text),
           font: resolve(font),
           fontSize: resolve(fontSize) * devicePixelRatio,
-        }).then(_ => _ !== undefined && setImage(_));
-      });
+        }),
+      );
 
       return {
         ...rest,

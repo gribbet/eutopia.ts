@@ -3,7 +3,7 @@ import type { Context } from "../../context";
 import { loadImage } from "../../image-load";
 import type { Vec3 } from "../../model";
 import { createTextureGroup } from "../../texture-group";
-import type { TextureSource } from "../../texture-loader";
+import type { TextureCopy } from "../../texture-loader";
 import { fromKey, toKey } from "./common";
 import type { TileMapBuffer } from "./tile-map-buffer";
 
@@ -28,12 +28,11 @@ export const createTileTextureGroup = ({
     context,
     layers,
     mipmap,
-    load: (key, signal) => {
-      const tile = fromKey(Number(key));
-      return mipmap
-        ? loadTileMipmaps(tile, signal)
-        : loadTileImage(tile, signal);
-    },
+    load: (key, signal) => loadTileImage(fromKey(Number(key)), signal),
+    loadMipmaps: mipmap
+      ? (key, image, signal) =>
+          loadTileMipmaps(fromKey(Number(key)), image, signal)
+      : undefined,
     onLoad: (key, index) => map.set(fromKey(Number(key)), index),
     onEvict: key => map.clear(fromKey(Number(key))),
   });
@@ -45,17 +44,15 @@ export const createTileTextureGroup = ({
       .replace("{x}", x.toString())
       .replace("{y}", y.toString());
 
-  const loadTileImage = async ([x, y, z]: Vec3, signal?: AbortSignal) => [
-    await loadImage(tileUrl(x, y, z), signal),
-  ];
+  const loadTileImage = ([x, y, z]: Vec3, signal?: AbortSignal) =>
+    loadImage(tileUrl(x, y, z), signal);
 
   const loadTileMipmaps = async (
     [x, y, z]: Vec3,
+    { width: imageWidth, height: imageHeight }: ImageData,
     signal: AbortSignal,
-  ): Promise<TextureSource[]> => {
-    const base = await loadImage(tileUrl(x, y, z), signal);
-    const [imageWidth, imageHeight] = base.size;
-    const sources: TextureSource[] = [base];
+  ): Promise<TextureCopy[]> => {
+    const copies: TextureCopy[] = [];
 
     for (let m = 1; m < mipLevelCount && z - m >= 0; m++) {
       const scale = 2 ** m;
@@ -68,15 +65,14 @@ export const createTileTextureGroup = ({
       if (layer === undefined) break;
       const width = imageWidth / scale;
       const height = imageHeight / scale;
-      sources.push({
-        type: "copy",
+      copies.push({
         layer,
         origin: [(x % scale) * width, (y % scale) * height],
         size: [width, height],
       });
     }
 
-    return sources;
+    return copies;
   };
 
   const ensure = (tiles: readonly Vec3[]) => {

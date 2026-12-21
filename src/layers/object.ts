@@ -4,7 +4,7 @@ import type { Properties } from "signaloits";
 import { createDataBuffer } from "../buffer";
 import { createLayerType } from "../common";
 import { createImageTexture } from "../image-texture";
-import type { Vec2, Vec3, Vec4 } from "../model";
+import type { ImageSource, Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
 import {
   createSlotAllocator,
@@ -28,7 +28,7 @@ export type Vertex = {
 export type Mesh = {
   vertices: readonly Vertex[];
   indices: readonly Vec3[];
-  image?: string;
+  image?: ImageSource;
 };
 
 export type Instance = PickHandlers & {

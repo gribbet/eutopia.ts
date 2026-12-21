@@ -1,23 +1,19 @@
-export type TextureImage = {
-  type: "image";
-  data: Uint8ClampedArray<ArrayBuffer>;
-  size: [width: number, height: number];
-};
+import type { ImageSource } from "./model";
 
 type WorkerRequest = ["load" | "cancel", string];
-type WorkerResponse = { url: string; image?: TextureImage };
+type WorkerResponse = { url: string; image?: ImageData };
 
 type ImageLoad = ReturnType<typeof createImageLoad>;
 const loads = new Map<string, ImageLoad>();
 
-export const loadImage = (url: string, signal?: AbortSignal) => {
-  // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
-  if (signal?.aborted) return Promise.reject(signal.reason);
+export const loadImage = async (source: ImageSource, signal?: AbortSignal) => {
+  signal?.throwIfAborted();
+  if (typeof source !== "string") return source;
 
-  let load = loads.get(url);
+  let load = loads.get(source);
   if (!load) {
-    load = createImageLoad(url);
-    loads.set(url, load);
+    load = createImageLoad(source);
+    loads.set(source, load);
   }
 
   load.acquire(signal);
@@ -27,11 +23,11 @@ export const loadImage = (url: string, signal?: AbortSignal) => {
 
 const createImageLoad = (url: string) => {
   const worker = getWorker();
-  const { promise, resolve, reject } = Promise.withResolvers<TextureImage>();
+  const { promise, resolve, reject } = Promise.withResolvers<ImageData>();
   const abortController = new AbortController();
   let isComplete = false;
 
-  const complete = (image?: TextureImage) => {
+  const complete = (image?: ImageData) => {
     if (isComplete) return;
     isComplete = true;
     loads.delete(url);
@@ -145,12 +141,7 @@ const workerMain = () => {
       if (canvas.height !== height) canvas.height = height;
       context.clearRect(0, 0, width, height);
       context.drawImage(bitmap, 0, 0);
-      const { data } = context.getImageData(0, 0, width, height);
-      return {
-        type: "image" as const,
-        data,
-        size: [width, height] as [number, number],
-      };
+      return context.getImageData(0, 0, width, height);
     } finally {
       bitmap.close();
     }

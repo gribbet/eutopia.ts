@@ -2,7 +2,7 @@ import { $, effect, resolve } from "signaloits";
 
 import { createLayerType } from "../common";
 import { createImageTexture } from "../image-texture";
-import type { Vec2, Vec3, Vec4 } from "../model";
+import type { ImageSource, Vec2, Vec3, Vec4 } from "../model";
 import type { PickHandlers } from "../pick-registry";
 import { array, buffer, position, struct, u32, vec2f, vec4f } from "../storage";
 import { createLayerRenderer } from "./common";
@@ -19,7 +19,7 @@ export type FillProps = PickHandlers &
   CommonLayerProps & {
     vertices: readonly Vertex[];
     indices: readonly number[];
-    image?: string;
+    image?: ImageSource;
   };
 
 const defaultColor: Vec4 = [1, 1, 1, 1];
