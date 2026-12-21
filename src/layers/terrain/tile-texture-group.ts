@@ -1,6 +1,7 @@
 import { mipLevelCount } from "../../configuration";
 import type { Context } from "../../context";
 import { loadImage } from "../../image-load";
+import type { LoadedImage } from "../../image-load";
 import type { Vec3 } from "../../model";
 import { createTextureGroup } from "../../texture-group";
 import type { TextureCopy } from "../../texture-loader";
@@ -49,7 +50,7 @@ export const createTileTextureGroup = ({
 
   const loadTileMipmaps = async (
     [x, y, z]: Vec3,
-    { width: imageWidth, height: imageHeight }: ImageData,
+    { width: imageWidth, height: imageHeight }: LoadedImage,
     signal: AbortSignal,
   ): Promise<TextureCopy[]> => {
     const copies: TextureCopy[] = [];
@@ -76,16 +77,14 @@ export const createTileTextureGroup = ({
   };
 
   const ensure = (tiles: readonly Vec3[]) => {
-    tiles = unique(
-      tiles
-        .map(tile => {
-          const [, , z] = tile;
-          return downsample(tile, Math.max(initialDownsample, z - maxZ));
-        })
-        .filter(_ => !!_),
-    );
+    const downsampled = tiles
+      .map(tile => {
+        const [, , z] = tile;
+        return downsample(tile, Math.max(initialDownsample, z - maxZ));
+      })
+      .filter(_ => !!_);
     textureGroup.ensure(
-      descendants(tiles)
+      descendants(downsampled)
         .toSorted(([, , az], [, , bz]) => az - bz)
         .map(xyz => toKey(xyz).toString()),
     );
@@ -100,12 +99,16 @@ const downsample = ([x, y, z]: Vec3, downsample: number): Vec3 | undefined => {
   return [Math.floor(x / k), Math.floor(y / k), z - downsample];
 };
 
-const unique = (tiles: readonly Vec3[]) => [
-  ...new Map(tiles.map(tile => [toKey(tile), tile])).values(),
-];
-
-const parents = (tiles: readonly Vec3[]) =>
-  unique(tiles.map(_ => downsample(_, 1)).filter(_ => !!_));
-
-const descendants: (tiles: readonly Vec3[]) => Vec3[] = tiles =>
-  tiles.length > 0 ? unique([...tiles, ...descendants(parents(tiles))]) : [];
+const descendants = (tiles: readonly Vec3[]): Vec3[] => {
+  const result = new Map<number, Vec3>();
+  for (const tile of tiles) {
+    let current: Vec3 | undefined = tile;
+    while (current) {
+      const key = toKey(current);
+      if (result.has(key)) break;
+      result.set(key, current);
+      current = downsample(current, 1);
+    }
+  }
+  return [...result.values()];
+};
