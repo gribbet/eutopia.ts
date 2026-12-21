@@ -7,7 +7,7 @@ export type TextureCopy = {
 };
 
 type TextureSource =
-  | { type: "image"; image: ImageBitmap }
+  | { type: "image"; image: ImageData }
   | { type: "copy"; copy: TextureCopy };
 
 export type TextureLoader = ReturnType<typeof createTextureLoader>;
@@ -58,7 +58,7 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
 
   const load = (
     texture: GPUTexture,
-    image: ImageBitmap,
+    image: ImageData,
     mipLevel = 0,
     layer = 0,
     generateMipmaps = false,
@@ -94,16 +94,11 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
     try {
       const { texture, source, mipLevel, layer, generateMipmaps } = entry;
       if (source.type === "image") {
-        const { image } = source;
-        const { width, height } = image;
-        device.queue.copyExternalImageToTexture(
-          { source: image },
-          {
-            texture,
-            mipLevel,
-            origin: { z: layer },
-            premultipliedAlpha: false,
-          },
+        const { data, width, height } = source.image;
+        device.queue.writeTexture(
+          { texture, mipLevel, origin: { z: layer } },
+          data,
+          { bytesPerRow: width * 4 },
           [width, height],
         );
       } else {

@@ -1,31 +1,21 @@
 import type { ImageSource } from "./model";
 
 type WorkerRequest = ["load", number, string] | ["cancel", number];
-type WorkerResponse = { id: number; image?: ImageBitmap };
+type WorkerResponse = { id: number; image?: ImageData };
 
 let nextId = 0;
-const pending = new Map<number, (image?: ImageBitmap) => void>();
+const pending = new Map<number, (image?: ImageData) => void>();
 
 export const loadImage = async (
   source: ImageSource,
   signal?: AbortSignal,
-): Promise<ImageBitmap> => {
+): Promise<ImageData> => {
   signal?.throwIfAborted();
-  if (typeof source !== "string") {
-    const bitmap = await createImageBitmap(source, {
-      colorSpaceConversion: "none",
-      premultiplyAlpha: "none",
-    });
-    if (signal?.aborted) {
-      bitmap.close();
-      signal.throwIfAborted();
-    }
-    return bitmap;
-  }
+  if (typeof source !== "string") return source;
 
   const id = nextId++;
   const worker = getWorker();
-  const { promise, resolve, reject } = Promise.withResolvers<ImageBitmap>();
+  const { promise, resolve, reject } = Promise.withResolvers<ImageData>();
   pending.set(id, image => {
     if (image) resolve(image);
     else reject(new Error(`Failed to load image: ${source}`));
@@ -63,10 +53,7 @@ const getWorker = () => {
     "message",
     ({ data: { id, image } }: MessageEvent<WorkerResponse>) => {
       const complete = pending.get(id);
-      if (!complete) {
-        image?.close();
-        return;
-      }
+      if (!complete) return;
       pending.delete(id);
       complete(image);
     },
@@ -76,6 +63,25 @@ const getWorker = () => {
 
 const workerMain = () => {
   const controllers = new Map<number, AbortController>();
+
+  const canvas = new OffscreenCanvas(1, 1);
+  const context = canvas.getContext("2d", { willReadFrequently: true });
+  if (!context) throw new Error("No 2D context");
+
+  const decode = (bitmap: ImageBitmap) => {
+    try {
+      const { width, height } = bitmap;
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      context.globalCompositeOperation = "copy";
+      context.drawImage(bitmap, 0, 0);
+      return context.getImageData(0, 0, width, height);
+    } finally {
+      bitmap.close();
+    }
+  };
 
   let active = 0;
   const queue: (() => void)[] = [];
@@ -108,8 +114,9 @@ const workerMain = () => {
           bitmap.close();
           return;
         }
+        const image = decode(bitmap);
         // @ts-expect-error Worker transfer-list overload is absent from the DOM types.
-        postMessage({ id, image: bitmap }, [bitmap]);
+        postMessage({ id, image }, [image.data.buffer]);
       });
     } catch {
       if (!signal.aborted) postMessage({ id });
