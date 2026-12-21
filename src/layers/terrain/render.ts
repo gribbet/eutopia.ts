@@ -186,7 +186,8 @@ const createMesh = (device: GPUDevice, resolution: number) => {
   const indices = Array.from({ length: count }, (_, x) =>
     Array.from({ length: count }, (_, y) => {
       const i = y * (count + 1) + x;
-      return [i, i + (count + 2), i + (count + 1), i, i + 1, i + (count + 2)];
+      const [a, b, c, d] = [i, i + 1, i + count + 1, i + count + 2];
+      return (x + y) & 1 ? [a, b, c, b, d, c] : [a, d, c, a, b, d];
     }).flat(),
   ).flat();
   const indicesBuffer = createDataBuffer(

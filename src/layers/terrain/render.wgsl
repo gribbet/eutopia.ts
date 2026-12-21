@@ -104,7 +104,8 @@ fn morphed_elevation(
         return 0.0;
     }
     let alt = sample_elevation(elevation_textures, tile, uv, index);
-    let odd = vec2<u32>(round(uv * uniforms.resolution)) & vec2<u32>(1u);
+    let grid = vec2<u32>(round(uv * uniforms.resolution));
+    let odd = grid & vec2<u32>(1u);
     if all(odd == vec2<u32>(0u)) {
         return alt;
     }
@@ -112,7 +113,9 @@ fn morphed_elevation(
     if morph <= 0.0 {
         return alt;
     }
-    let step = vec2<f32>(odd) / uniforms.resolution;
+    let coarse = (grid >> vec2<u32>(1u)) + (tile.xy & vec2<u32>(1u)) * (u32(uniforms.resolution) >> 1u);
+    let flip = all(odd == vec2<u32>(1u)) && ((coarse.x + coarse.y) & 1u) != 0u;
+    let step = vec2<f32>(odd) * vec2<f32>(1.0, select(1.0, -1.0, flip)) / uniforms.resolution;
     let alt_a = sample_elevation(elevation_textures, tile, uv - step, index);
     let alt_b = sample_elevation(elevation_textures, tile, uv + step, index);
     return mix(alt, 0.5 * (alt_a + alt_b), morph);
