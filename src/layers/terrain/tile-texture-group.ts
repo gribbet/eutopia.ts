@@ -11,7 +11,7 @@ export const createTileTextureGroup = ({
   context,
   map,
   urlPattern,
-  layers,
+  layers = 32,
   initialDownsample = 0,
   maxZ = 22,
   mipmap = false,

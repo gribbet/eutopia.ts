@@ -1,4 +1,4 @@
-import { $, effect, resolve, untrack } from "signaloits";
+import { $, effect, resolve } from "signaloits";
 
 import { createDataBuffer } from "../../buffer";
 import { createLayerType } from "../../common";
@@ -7,7 +7,7 @@ import {
   imageryMaxZoom,
   terrainDownsample,
 } from "../../configuration";
-import type { Vec2, Vec4 } from "../../model";
+import type { Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
 import type { CommonLayerProps } from "../common";
 import { createComputePipeline } from "./compute";
@@ -25,8 +25,7 @@ export type TerrainProps = PickHandlers &
 
 export const terrain = createLayerType<TerrainProps>(
   (context, { imageryUrl, elevationUrl, pickable = true, ...props }) => {
-    const { device, pickRegistry, devicePixelRatio, size, pixelSize, view } =
-      context;
+    const { device, pickRegistry, devicePixelRatio, size, view } = context;
 
     const maxTiles = 1024;
     const tilesBuffer = createDataBuffer(
@@ -43,18 +42,15 @@ export const terrain = createLayerType<TerrainProps>(
 
     const imageryMap = createTileMapBuffer(device);
 
-    const imagery = $(() => {
-      const imagery = createTileTextureGroup({
+    const imagery = $(() =>
+      createTileTextureGroup({
         context,
         map: imageryMap,
         urlPattern: resolve(imageryUrl),
-        layers: estimateImageryLayers(untrack(pixelSize)),
         maxZ: imageryMaxZoom,
         mipmap: true,
-      });
-      imagery.ensure([[0, 0, 0]]);
-      return imagery;
-    });
+      }),
+    );
 
     const imageryTextures = $(() => imagery().texture());
 
@@ -65,7 +61,6 @@ export const terrain = createLayerType<TerrainProps>(
         context,
         map: elevationMap,
         urlPattern: resolve(elevationUrl),
-        layers: estimateImageryLayers(untrack(pixelSize)) / 4,
         initialDownsample: terrainDownsample,
         maxZ: elevationMaxZoom,
       }),
@@ -145,11 +140,3 @@ export const terrain = createLayerType<TerrainProps>(
     };
   },
 );
-
-const estimateImageryLayers = ([width, height]: Vec2) => {
-  const baseLayers = 192;
-  const tilesPerMegapixel = 55;
-  const target =
-    baseLayers + ((width * height) / 1_000_000) * tilesPerMegapixel;
-  return 2 ** Math.ceil(Math.log2(target));
-};

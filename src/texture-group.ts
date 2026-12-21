@@ -1,4 +1,4 @@
-import { $, defer, resolve, signal, untrack } from "signaloits";
+import { $, defer, resolve, signal } from "signaloits";
 import type { MaybeSignal } from "signaloits";
 
 import { mipLevelCount } from "./configuration";
@@ -6,13 +6,12 @@ import type { Context } from "./context";
 import { loadImage } from "./image-load";
 import { createLru } from "./lru";
 import type { ImageSource, Vec2, Vec3 } from "./model";
-import { createTexture } from "./texture";
 import type { TextureCopy } from "./texture-loader";
 
 export const createTextureGroup = ({
   context,
   layers = 4,
-  size = [8, 8],
+  size = [16, 16],
   mipmap = true,
   load = loadImage,
   loadMipmaps,
@@ -40,26 +39,45 @@ export const createTextureGroup = ({
   const { device, textureLoader } = context;
   const { maxTextureArrayLayers } = device.limits;
 
+  const mips = mipmap ? mipLevelCount : 1;
+  const minSize = 2 ** (mips - 1);
+  const [initialWidth, initialHeight] = size;
   const initialLayers = Math.max(1, Math.min(layers, maxTextureArrayLayers));
-  const [extent, setExtent] = signal<Vec3>([...size, initialLayers]);
-  const texture = $(() => {
+  const [extent, setExtent] = signal<Vec3>([
+    Math.max(minSize, nextPowerOfTwo(initialWidth)),
+    Math.max(minSize, nextPowerOfTwo(initialHeight)),
+    initialLayers,
+  ]);
+
+  let current: GPUTexture | undefined;
+  const target = $(() => {
     const [width, height, count] = extent();
-    return createTexture(device, {
+    const abortController = new AbortController();
+    defer(() => abortController.abort());
+    const texture = device.createTexture({
       size: [width, height, count],
       format: "rgba8unorm",
-      mipLevelCount: mipmap
-        ? Math.min(
-            mipLevelCount,
-            Math.floor(Math.log2(Math.max(width, height))) + 1,
-          )
-        : 1,
+      mipLevelCount: mips,
       usage:
         GPUTextureUsage.TEXTURE_BINDING |
         GPUTextureUsage.COPY_SRC |
         GPUTextureUsage.COPY_DST |
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
+    if (current) {
+      copyTexture(device, current, texture);
+      current.destroy();
+    }
+    current = texture;
+    return { texture, signal: abortController.signal };
   });
+  defer(() => current?.destroy());
+  const texture = $(() => target().texture);
+
+  const resize = (next: Vec3) => {
+    setExtent(next);
+    target();
+  };
 
   type TextureEntry = {
     index: number;
@@ -69,54 +87,98 @@ export const createTextureGroup = ({
     new Map(),
   );
 
-  const cache = $(() => {
-    const [, , layers] = extent();
-    const available = new Set(Array.from({ length: layers }, (_, i) => i));
-    const acquire = () => {
-      const { done, value } = available.values().next();
-      if (done) return undefined;
-      available.delete(value);
-      return value;
-    };
-    const release = (index: number) => available.add(index);
-    type Entry = {
-      index?: number;
-      cancel?: () => void;
-      failed?: number;
-      ready?: Promise<number | undefined>;
-    };
-    const mapping = createLru<ImageSource, Entry>({
-      maxSize: layers,
+  const available = new Set(range(0, initialLayers));
+  const acquire = () => {
+    const { done, value } = available.values().next();
+    if (done) return undefined;
+    available.delete(value);
+    return value;
+  };
+  const release = (index: number) => available.add(index);
+
+  type Entry = {
+    index?: number;
+    cancel?: () => void;
+    failed?: number;
+    ready?: Promise<number | undefined>;
+  };
+  const createMapping = (maxSize: number) =>
+    createLru<ImageSource, Entry>({
+      maxSize,
       onEvict: (key, { index, cancel }) => {
         if (cancel) return cancel();
         if (index === undefined) return;
         release(index);
-        const next = new Map(untrack(entries));
-        next.delete(key);
-        setEntries(next);
+        setEntries(current => {
+          const next = new Map(current);
+          next.delete(key);
+          return next;
+        });
         onEvict?.(key, index);
       },
     });
-    defer(() => mapping.clear());
-    return { layers, mapping, acquire, release };
-  });
+  let mapping = createMapping(initialLayers);
+  defer(() => mapping.clear());
 
   const ensureLayers = (required: number) => {
-    const [width, height, layers] = untrack(extent);
-    if (required <= layers) return;
+    const [width, height, count] = extent();
+    if (required <= count) return count;
     const next = Math.min(nextPowerOfTwo(required), maxTextureArrayLayers);
-    if (next > layers) setExtent([width, height, next]);
+    if (next <= count) return count;
+    range(count, next).forEach(_ => available.add(_));
+    const nextMapping = createMapping(next);
+    mapping.entries().forEach(([key, entry]) => nextMapping.set(key, entry));
+    mapping = nextMapping;
+    resize([width, height, next]);
+    return next;
   };
 
   const ensureSize = (w: number, h: number) => {
-    const [width, height, layers] = untrack(extent);
-    if (w <= width && h <= height) return false;
-    setExtent([
+    const [width, height, count] = extent();
+    if (w <= width && h <= height) return;
+    resize([
       Math.max(nextPowerOfTwo(w), width),
       Math.max(nextPowerOfTwo(h), height),
-      layers,
+      count,
     ]);
-    return true;
+  };
+
+  const upload = async (
+    image: ImageData,
+    index: number,
+    mipmaps: readonly TextureCopy[],
+    signal: AbortSignal,
+  ) => {
+    while (true) {
+      const { texture, signal: resizeSignal } = target();
+      const uploadSignal = AbortSignal.any([signal, resizeSignal]);
+      try {
+        await Promise.all([
+          textureLoader.load(
+            texture,
+            image,
+            0,
+            index,
+            mipmaps.length === 0,
+            uploadSignal,
+          ),
+          ...mipmaps.map((copy, i) =>
+            textureLoader.copy(
+              texture,
+              copy,
+              i + 1,
+              index,
+              i === mipmaps.length - 1,
+              uploadSignal,
+            ),
+          ),
+        ]);
+        return;
+      } catch (error) {
+        if (!signal.aborted && resizeSignal.aborted) continue;
+        throw error;
+      }
+    }
   };
 
   let loading = 0;
@@ -126,55 +188,26 @@ export const createTextureGroup = ({
     index: number,
     signal: AbortSignal,
   ): Promise<number | undefined> => {
-    const { mapping, release } = untrack(cache);
     loading++;
     try {
       const image = await load(key, signal);
       signal.throwIfAborted();
       const { width, height } = image;
 
-      if (ensureSize(width, height)) {
-        ensureOne(key);
-        return undefined;
-      }
+      ensureSize(width, height);
 
-      const target = untrack(texture);
       const mipmaps = loadMipmaps
-        ? (await loadMipmaps(key, image, signal)).slice(
-            0,
-            target.mipLevelCount - 1,
-          )
+        ? (await loadMipmaps(key, image, signal)).slice(0, mips - 1)
         : [];
       signal.throwIfAborted();
 
-      await Promise.all([
-        textureLoader.load(
-          target,
-          image,
-          0,
-          index,
-          mipmaps.length === 0,
-          signal,
-        ),
-        ...mipmaps.map((copy, i) =>
-          textureLoader.copy(
-            target,
-            copy,
-            i + 1,
-            index,
-            i === mipmaps.length - 1,
-            signal,
-          ),
-        ),
-      ]);
+      await upload(image, index, mipmaps, signal);
       signal.throwIfAborted();
 
       mapping.set(key, { index });
-      setEntries(current => {
-        const next = new Map(current);
-        next.set(key, { index, size: [width, height] });
-        return next;
-      });
+      setEntries(current =>
+        new Map(current).set(key, { index, size: [width, height] }),
+      );
       onLoad?.(key, index, width, height);
       return index;
     } catch (error) {
@@ -191,17 +224,16 @@ export const createTextureGroup = ({
   };
 
   const ensure = (keys: readonly ImageSource[]) => {
-    ensureLayers(keys.length);
-    const { layers, mapping } = untrack(cache);
+    const count = ensureLayers(keys.length);
     if (
       loading === 0 &&
-      keys.length <= layers &&
-      keys.every(key => mapping.get(key)?.index !== undefined)
+      keys.length <= count &&
+      keys.every(_ => mapping.get(_)?.index !== undefined)
     )
       return;
     keys = keys
       .toSorted((a, b) => Number(mapping.has(b)) - Number(mapping.has(a)))
-      .slice(0, layers);
+      .slice(0, count);
     const requested = new Set(keys);
     mapping
       .entries()
@@ -211,15 +243,15 @@ export const createTextureGroup = ({
   };
 
   const ensureOne = (key: ImageSource) => {
-    const { acquire, release, mapping } = untrack(cache);
     const current = mapping.get(key);
     if (current?.failed && current.failed > Date.now()) return;
     if (current?.index !== undefined) return;
 
-    const index = acquire();
+    let index = acquire();
     if (index === undefined) {
-      mapping.set(key, current?.failed ? current : { index });
-      return;
+      mapping.set(key, current?.failed ? current : {});
+      index = acquire();
+      if (index === undefined) return;
     }
 
     const abortController = new AbortController();
@@ -245,11 +277,7 @@ export const createTextureGroup = ({
   };
 
   const waitFor = (key: ImageSource, signal?: AbortSignal) =>
-    withAbort(
-      untrack(entries).get(key)?.index ??
-        untrack(cache).mapping.get(key)?.ready,
-      signal,
-    );
+    withAbort(entries().get(key)?.index ?? mapping.get(key)?.ready, signal);
 
   return {
     ensure,
@@ -258,6 +286,29 @@ export const createTextureGroup = ({
     texture,
   };
 };
+
+const copyTexture = (
+  device: GPUDevice,
+  source: GPUTexture,
+  destination: GPUTexture,
+) => {
+  const encoder = device.createCommandEncoder();
+  range(0, source.mipLevelCount).forEach(mip =>
+    encoder.copyTextureToTexture(
+      { texture: source, mipLevel: mip },
+      { texture: destination, mipLevel: mip },
+      [
+        Math.max(1, source.width >> mip),
+        Math.max(1, source.height >> mip),
+        source.depthOrArrayLayers,
+      ],
+    ),
+  );
+  device.queue.submit([encoder.finish()]);
+};
+
+const range = (start: number, end: number) =>
+  Array.from({ length: end - start }, (_, i) => start + i);
 
 const withAbort = async <T>(
   value: T | Promise<T>,
