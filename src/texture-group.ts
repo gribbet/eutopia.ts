@@ -28,9 +28,12 @@ export const createTextureGroup = ({
   const { device, textureLoader } = context;
   const { maxTextureArrayLayers } = device.limits;
 
-  const createGroupTexture = (width: number, height: number, layers: number) =>
-    createTexture(device, {
-      size: [width, height, layers],
+  const initialLayers = Math.max(1, Math.min(layers, maxTextureArrayLayers));
+  const [extent, setExtent] = signal<Vec3>([...size, initialLayers]);
+  const texture = $(() => {
+    const [width, height, count] = extent();
+    return createTexture(device, {
+      size: [width, height, count],
       format: "rgba8unorm",
       mipLevelCount: mipmap
         ? Math.min(
@@ -44,10 +47,7 @@ export const createTextureGroup = ({
         GPUTextureUsage.COPY_DST |
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
-
-  const initialLayers = Math.max(1, Math.min(layers, maxTextureArrayLayers));
-  const [extent, setExtent] = signal<Vec3>([...size, initialLayers]);
-  const texture = $(() => createGroupTexture(...extent()));
+  });
 
   type TextureEntry = {
     index: number;
@@ -76,13 +76,11 @@ export const createTextureGroup = ({
     const mapping = createLru<string, Entry>({
       maxSize: layers,
       onEvict: (key, { index, cancel }) => {
-        cancel?.();
+        if (cancel) return cancel();
         if (index === undefined) return;
-        if (!cancel) {
-          release(index);
-          const { [key]: _, ...rest } = untrack(entries);
-          setEntries(rest);
-        }
+        release(index);
+        const { [key]: _, ...rest } = untrack(entries);
+        setEntries(rest);
         onEvict?.(key, index);
       },
     });
@@ -92,11 +90,9 @@ export const createTextureGroup = ({
 
   const ensureLayers = (required: number) => {
     const [width, height, layers] = untrack(extent);
-    if (required <= layers || layers >= maxTextureArrayLayers) return;
-    let nextLayers = layers;
-    while (nextLayers < required && nextLayers < maxTextureArrayLayers)
-      nextLayers = Math.min(nextLayers * 2, maxTextureArrayLayers);
-    setExtent([width, height, nextLayers]);
+    if (required <= layers) return;
+    const next = Math.min(nextPowerOfTwo(required), maxTextureArrayLayers);
+    if (next > layers) setExtent([width, height, next]);
   };
 
   const ensureSize = (w: number, h: number) => {
@@ -132,7 +128,7 @@ export const createTextureGroup = ({
         return undefined;
       }
 
-      const target = texture();
+      const target = untrack(texture);
       const images = source.slice(0, target.mipLevelCount);
 
       await Promise.all(
@@ -154,8 +150,8 @@ export const createTextureGroup = ({
       onLoad?.(key, index, width, height);
       return index;
     } catch (error) {
-      release(index);
       if (signal.aborted) return undefined;
+      release(index);
 
       const retryDelay = 5_000;
       mapping.set(key, { failed: Date.now() + retryDelay });
@@ -175,9 +171,8 @@ export const createTextureGroup = ({
       keys.every(key => mapping.get(key)?.index !== undefined)
     )
       return;
-    const current = new Set(mapping.keys());
     keys = keys
-      .toSorted((a, b) => Number(current.has(b)) - Number(current.has(a)))
+      .toSorted((a, b) => Number(mapping.has(b)) - Number(mapping.has(a)))
       .slice(0, layers);
     const requested = new Set(keys);
     mapping
@@ -188,7 +183,7 @@ export const createTextureGroup = ({
   };
 
   const ensureOne = (key: string) => {
-    const { acquire, mapping } = untrack(cache);
+    const { acquire, release, mapping } = untrack(cache);
     const current = mapping.get(key);
     if (current?.failed && current.failed > Date.now()) return;
     if (current?.index !== undefined) return;
@@ -204,6 +199,7 @@ export const createTextureGroup = ({
     const cancel = () => {
       abortController.abort();
       mapping.delete(key);
+      release(index);
     };
 
     mapping.set(key, { index, cancel, ready: doLoad(key, index, signal) });
@@ -215,17 +211,16 @@ export const createTextureGroup = ({
       const target = resolve(key);
       if (!target) return (previous = undefined);
       const all = entries();
-      const current = all[target];
-      if (current) {
-        previous = target;
-        return current;
-      }
+      if (all[target]) previous = target;
       return previous ? all[previous] : undefined;
     });
   };
 
-  const waitFor = async (key: string) =>
-    untrack(entries)[key]?.index ?? untrack(cache).mapping.get(key)?.ready;
+  const waitFor = (key: string, signal?: AbortSignal) =>
+    withAbort(
+      untrack(entries)[key]?.index ?? untrack(cache).mapping.get(key)?.ready,
+      signal,
+    );
 
   return {
     ensure,
@@ -233,6 +228,22 @@ export const createTextureGroup = ({
     waitFor,
     texture,
   };
+};
+
+const withAbort = async <T>(
+  value: T | Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> => {
+  signal?.throwIfAborted();
+  if (!signal || !(value instanceof Promise)) return value;
+  const { promise: aborted, reject } = Promise.withResolvers<never>();
+  const onAbort = () => reject(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await Promise.race([value, aborted]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
 };
 
 const nextPowerOfTwo = (n: number) => 2 ** Math.ceil(Math.log2(Math.max(1, n)));

@@ -64,7 +64,7 @@ export const createTileTextureGroup = ({
         Math.floor(y / scale),
         z - m,
       ]).toString();
-      const layer = await textureGroup.waitFor(ancestor);
+      const layer = await textureGroup.waitFor(ancestor, signal);
       if (layer === undefined) break;
       const width = imageWidth / scale;
       const height = imageHeight / scale;
