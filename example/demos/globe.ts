@@ -120,6 +120,8 @@ export const createGlobeDemo = (time: Signal<Date>): Demo => {
       const targetColor = $((): Vec4 => (item().test ? coral : item().color));
       const position = $(() => item().position);
       const color = vec4Transition(targetColor);
+      const [dragging, setDragging] = signal(false);
+      const cursor = $(() => (dragging() ? "grabbing" : "grab"));
       const updatePosition = (nextPosition: Vec3) => {
         const { id } = item();
         setItems(
@@ -139,6 +141,7 @@ export const createGlobeDemo = (time: Signal<Date>): Demo => {
         outline,
         minScale: 0.5,
         maxScale: 1.0,
+        cursor,
         onClick: () => {
           const { id, test } = item();
           setItems(
@@ -147,7 +150,9 @@ export const createGlobeDemo = (time: Signal<Date>): Demo => {
             ),
           );
         },
+        onDragStart: () => setDragging(true),
         onDrag: (event: PickEvent) => updatePosition(event.position),
+        onDragEnd: () => setDragging(false),
       };
     },
     _ => _.id,
