@@ -1,4 +1,4 @@
-import { mipLevelCount, tileTextureSize } from "../../configuration";
+import { mipLevelCount } from "../../configuration";
 import type { Context } from "../../context";
 import { loadImage } from "../../image-load";
 import type { Vec3 } from "../../model";
@@ -12,7 +12,6 @@ export const createTileTextureGroup = ({
   map,
   urlPattern,
   layers,
-  tileSize = tileTextureSize,
   initialDownsample = 0,
   maxZ = 22,
   mipmap = false,
@@ -21,7 +20,6 @@ export const createTileTextureGroup = ({
   map: TileMapBuffer;
   urlPattern: string;
   layers?: number;
-  tileSize?: number;
   initialDownsample?: number;
   maxZ?: number;
   mipmap?: boolean;
@@ -29,7 +27,6 @@ export const createTileTextureGroup = ({
   const textureGroup = createTextureGroup({
     context,
     layers,
-    size: [tileSize, tileSize],
     mipmap,
     load: (key, signal) => {
       const tile = fromKey(Number(key));
