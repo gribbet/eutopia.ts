@@ -7,7 +7,7 @@ export type TextureCopy = {
 };
 
 type TextureSource =
-  | { type: "image"; image: ImageData }
+  | { type: "image"; image: ImageBitmap }
   | { type: "copy"; copy: TextureCopy };
 
 export type TextureLoader = ReturnType<typeof createTextureLoader>;
@@ -34,6 +34,11 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
   ) => {
     signal?.throwIfAborted();
     const { promise, resolve, reject } = Promise.withResolvers<void>();
+    const cancel = () => {
+      const index = loads.indexOf(entry);
+      if (index >= 0) loads.splice(index, 1);
+      entry.complete(signal?.reason);
+    };
     const entry: Load = {
       texture,
       source,
@@ -41,14 +46,10 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
       layer,
       generateMipmaps,
       complete: (error?: unknown) => {
+        signal?.removeEventListener("abort", cancel);
         if (error === undefined) resolve();
         else reject(error);
       },
-    };
-    const cancel = () => {
-      const index = loads.indexOf(entry);
-      if (index >= 0) loads.splice(index, 1);
-      entry.complete(signal?.reason);
     };
     loads.push(entry);
     signal?.addEventListener("abort", cancel, { once: true });
@@ -57,7 +58,7 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
 
   const load = (
     texture: GPUTexture,
-    image: ImageData,
+    image: ImageBitmap,
     mipLevel = 0,
     layer = 0,
     generateMipmaps = false,
@@ -93,12 +94,17 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
     try {
       const { texture, source, mipLevel, layer, generateMipmaps } = entry;
       if (source.type === "image") {
-        const { data, width, height } = source.image;
-        device.queue.writeTexture(
-          { texture, mipLevel, origin: { z: layer } },
-          data,
-          { bytesPerRow: width * 4, rowsPerImage: height },
-          [width, height, 1],
+        const { image } = source;
+        const { width, height } = image;
+        device.queue.copyExternalImageToTexture(
+          { source: image },
+          {
+            texture,
+            mipLevel,
+            origin: { z: layer },
+            premultipliedAlpha: false,
+          },
+          [width, height],
         );
       } else {
         const {

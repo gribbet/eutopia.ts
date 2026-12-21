@@ -1,68 +1,55 @@
 import type { ImageSource } from "./model";
 
-type WorkerRequest = ["load" | "cancel", string];
-type WorkerResponse = { url: string; image?: ImageData };
+type WorkerRequest = ["load", number, string] | ["cancel", number];
+type WorkerResponse = { id: number; image?: ImageBitmap };
 
-type ImageLoad = ReturnType<typeof createImageLoad>;
-const loads = new Map<string, ImageLoad>();
+let nextId = 0;
+const pending = new Map<number, (image?: ImageBitmap) => void>();
 
-export const loadImage = async (source: ImageSource, signal?: AbortSignal) => {
+export const loadImage = async (
+  source: ImageSource,
+  signal?: AbortSignal,
+): Promise<ImageBitmap> => {
   signal?.throwIfAborted();
-  if (typeof source !== "string") return source;
-
-  let load = loads.get(source);
-  if (!load) {
-    load = createImageLoad(source);
-    loads.set(source, load);
+  if (typeof source !== "string") {
+    const bitmap = await createImageBitmap(source, {
+      colorSpaceConversion: "none",
+      premultiplyAlpha: "none",
+    });
+    if (signal?.aborted) {
+      bitmap.close();
+      signal.throwIfAborted();
+    }
+    return bitmap;
   }
 
-  load.acquire(signal);
-
-  return load.promise;
-};
-
-const createImageLoad = (url: string) => {
+  const id = nextId++;
   const worker = getWorker();
-  const { promise, resolve, reject } = Promise.withResolvers<ImageData>();
-  const abortController = new AbortController();
-  let isComplete = false;
-
-  const complete = (image?: ImageData) => {
-    if (isComplete) return;
-    isComplete = true;
-    loads.delete(url);
-    abortController.abort();
+  const { promise, resolve, reject } = Promise.withResolvers<ImageBitmap>();
+  pending.set(id, image => {
     if (image) resolve(image);
-    else reject(new Error(`Failed to load image: ${url}`));
+    else reject(new Error(`Failed to load image: ${source}`));
+  });
+
+  const onAbort = () => {
+    pending.delete(id);
+    worker.postMessage(["cancel", id] satisfies WorkerRequest);
+    reject(abortError(signal));
   };
+  signal?.addEventListener("abort", onAbort, { once: true });
+  worker.postMessage(["load", id, source] satisfies WorkerRequest);
 
-  const cancel = (signal?: AbortSignal) => {
-    isComplete = true;
-    loads.delete(url);
-    abortController.abort();
-    reject(signal?.reason);
-    worker.postMessage(["cancel", url] satisfies WorkerRequest);
-  };
-
-  worker.postMessage(["load", url] satisfies WorkerRequest);
-
-  let count = 0;
-  const acquire = (signal?: AbortSignal) => {
-    count++;
-    if (!signal) return;
-
-    signal.addEventListener("abort", () => release(signal), {
-      once: true,
-      signal: abortController.signal,
-    });
-  };
-  const release = (signal?: AbortSignal) => {
-    count--;
-    if (count === 0 && !isComplete) cancel(signal);
-  };
-
-  return { promise, acquire, complete };
+  try {
+    return await promise;
+  } finally {
+    signal?.removeEventListener("abort", onAbort);
+  }
 };
+
+const abortError = (signal?: AbortSignal) =>
+  signal?.reason instanceof Error
+    ? signal.reason
+    : new DOMException("Aborted", "AbortError");
 
 let worker: Worker | undefined;
 const getWorker = () => {
@@ -72,14 +59,23 @@ const getWorker = () => {
       new Blob([`(${workerMain.toString()})()`], { type: "text/javascript" }),
     ),
   );
-  worker.addEventListener("message", ({ data }: MessageEvent<WorkerResponse>) =>
-    loads.get(data.url)?.complete(data.image),
+  worker.addEventListener(
+    "message",
+    ({ data: { id, image } }: MessageEvent<WorkerResponse>) => {
+      const complete = pending.get(id);
+      if (!complete) {
+        image?.close();
+        return;
+      }
+      pending.delete(id);
+      complete(image);
+    },
   );
   return worker;
 };
 
 const workerMain = () => {
-  const controllers = new Map<string, AbortController>();
+  const controllers = new Map<number, AbortController>();
 
   let active = 0;
   const queue: (() => void)[] = [];
@@ -95,7 +91,7 @@ const workerMain = () => {
     }
   };
 
-  const load = async (url: string, controller: AbortController) => {
+  const load = async (id: number, url: string, controller: AbortController) => {
     const { signal } = controller;
     try {
       await acquire(async () => {
@@ -104,46 +100,35 @@ const workerMain = () => {
         if (!response.ok) throw new Error();
         const blob = await response.blob();
         signal.throwIfAborted();
-        const bitmap = await createImageBitmap(blob);
-        const image = extractPixels(bitmap, signal);
+        const bitmap = await createImageBitmap(blob, {
+          colorSpaceConversion: "none",
+          premultiplyAlpha: "none",
+        });
+        if (signal.aborted) {
+          bitmap.close();
+          return;
+        }
         // @ts-expect-error Worker transfer-list overload is absent from the DOM types.
-        postMessage({ url, image }, [image.data.buffer]);
+        postMessage({ id, image: bitmap }, [bitmap]);
       });
     } catch {
-      if (!signal.aborted) postMessage({ url });
+      if (!signal.aborted) postMessage({ id });
     } finally {
-      if (controllers.get(url) === controller) controllers.delete(url);
+      controllers.delete(id);
     }
   };
 
   addEventListener("message", ({ data }: MessageEvent<WorkerRequest>) => {
-    const [action, url] = data;
+    const [action, id] = data;
     if (action === "cancel") {
-      controllers.get(url)?.abort();
-      controllers.delete(url);
+      controllers.get(id)?.abort();
+      controllers.delete(id);
       return;
     }
 
+    const [, , url] = data;
     const controller = new AbortController();
-    controllers.set(url, controller);
-    void load(url, controller);
+    controllers.set(id, controller);
+    void load(id, url, controller);
   });
-
-  const canvas = new OffscreenCanvas(1, 1);
-  const context = canvas.getContext("2d", { willReadFrequently: true });
-
-  const extractPixels = (bitmap: ImageBitmap, signal: AbortSignal) => {
-    const { width, height } = bitmap;
-    try {
-      signal.throwIfAborted();
-      if (!context) throw new Error("No 2D context");
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      context.clearRect(0, 0, width, height);
-      context.drawImage(bitmap, 0, 0);
-      return context.getImageData(0, 0, width, height);
-    } finally {
-      bitmap.close();
-    }
-  };
 };

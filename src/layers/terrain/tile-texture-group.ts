@@ -1,7 +1,6 @@
 import { mipLevelCount } from "../../configuration";
 import type { Context } from "../../context";
 import { loadImage } from "../../image-load";
-import type { LoadedImage } from "../../image-load";
 import type { Vec3 } from "../../model";
 import { createTextureGroup } from "../../texture-group";
 import type { TextureCopy } from "../../texture-loader";
@@ -50,7 +49,7 @@ export const createTileTextureGroup = ({
 
   const loadTileMipmaps = async (
     [x, y, z]: Vec3,
-    { width: imageWidth, height: imageHeight }: LoadedImage,
+    { width: imageWidth, height: imageHeight }: ImageBitmap,
     signal: AbortSignal,
   ): Promise<TextureCopy[]> => {
     const copies: TextureCopy[] = [];

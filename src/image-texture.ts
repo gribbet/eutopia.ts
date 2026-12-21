@@ -14,7 +14,7 @@ export const createImageTexture = ({
   image: MaybeSignal<ImageSource | undefined>;
   label: string;
 }): Signal<GPUTexture> => {
-  const [source, setSource] = signal<ImageData | undefined>(undefined);
+  const [source, setSource] = signal<ImageBitmap | undefined>(undefined);
 
   const imageTexture = $(() => {
     const current = source();
@@ -34,7 +34,7 @@ export const createImageTexture = ({
       return texture;
     }
 
-    const { data, width, height } = current;
+    const { width, height } = current;
     const nextTexture = createTexture(device, {
       size: [width, height],
       format: "rgba8unorm",
@@ -43,19 +43,21 @@ export const createImageTexture = ({
         GPUTextureUsage.COPY_DST |
         GPUTextureUsage.RENDER_ATTACHMENT,
     });
-    device.queue.writeTexture(
-      { texture: nextTexture },
-      data,
-      { bytesPerRow: width * 4, rowsPerImage: height },
+    device.queue.copyExternalImageToTexture(
+      { source: current },
+      { texture: nextTexture, premultipliedAlpha: false },
       [width, height],
     );
     return nextTexture;
   });
 
-  const load = async (url: string, signal: AbortSignal) => {
+  const load = async (target: ImageSource, signal: AbortSignal) => {
     try {
-      const loaded = await loadImage(url, signal);
-      if (signal.aborted) return;
+      const loaded = await loadImage(target, signal);
+      if (signal.aborted) {
+        loaded.close();
+        return;
+      }
       setSource(loaded);
     } catch (error) {
       if (signal.aborted) return;
@@ -64,13 +66,14 @@ export const createImageTexture = ({
   };
 
   effect(() => {
+    const current = source();
+    if (current) defer(() => current.close());
+  });
+
+  effect(() => {
     const resolved = resolve(image);
     if (!resolved) {
       setSource(undefined);
-      return;
-    }
-    if (typeof resolved !== "string") {
-      setSource(resolved);
       return;
     }
     const abortController = new AbortController();
