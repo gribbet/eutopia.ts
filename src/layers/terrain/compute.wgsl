@@ -39,7 +39,7 @@ fn screen(v: vec4<f32>) -> vec2<f32> {
 @compute @workgroup_size(1)
 fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
     let subdivide_pixel_threshold = tile_split_threshold(imagery_textures);
-    let pixel_scale = max(round(view.screen_size * device_pixel_ratio), vec2<f32>(1.0)) * 0.5;
+    let pixel_scale = max(round(view.screen_size * min(device_pixel_ratio, 2.0)), vec2<f32>(1.0)) * 0.5;
     let spherical = view.distance >= SPHERICAL_DISTANCE;
     let sphere_offset = vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
     let rows = transpose(view.projection);
