@@ -28,10 +28,15 @@ fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
     let camera_distance = length(camera);
 
     if lid == 0u {
-        queue_a[0] = pack_tile(vec3<u32>(0u, 0u, 0u));
-        level_count_wg = 1u;
         atomicStore(&next_count, 0u);
         atomicStore(&count, 0u);
+        if imagery_ready() {
+            queue_a[0] = pack_tile(vec3<u32>(0u, 0u, 0u));
+            level_count_wg = 1u;
+        } else {
+            emit_tile(vec3<u32>(0u, 0u, 0u));
+            level_count_wg = 0u;
+        }
     }
 
     var use_a = true;
@@ -118,6 +123,10 @@ fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
     if lid == 0u {
         atomicStore(&count, min(atomicLoad(&count), arrayLength(&tiles)));
     }
+}
+
+fn imagery_ready() -> bool {
+    return index_lookup(vec3<u32>(0u, 0u, 0u), &imagery_map) != 0xffffffffu;
 }
 
 fn enqueue_children(tile: vec3<u32>, use_a: bool) -> bool {
