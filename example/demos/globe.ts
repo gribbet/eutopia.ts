@@ -134,7 +134,7 @@ export const createGlobeDemo = (time: Signal<Date>): Demo => {
         position,
         size: 100000,
         font: "system-ui, sans-serif",
-        fontSize: 100,
+        fontSize: 64,
         color,
         outline,
         minScale: 0.5,
