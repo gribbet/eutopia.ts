@@ -12,19 +12,19 @@ type Landmark = {
 
 const landmarks: readonly Landmark[] = [
   {
-    name: "ZOROASTER TEMPLE",
-    elevation: "2,171 m",
-    position: [-112.04524, 36.11881, 2032],
+    name: "GRAND TETON",
+    elevation: "4,199 m",
+    position: [-110.8024, 43.74118, 4198],
   },
   {
-    name: "BRAHMA TEMPLE",
-    elevation: "2,302 m",
-    position: [-112.0387, 36.13046, 2245],
+    name: "MIDDLE TETON",
+    elevation: "3,903 m",
+    position: [-110.81124, 43.72989, 3903],
   },
   {
-    name: "COLORADO RIVER",
-    elevation: "735 m",
-    position: [-112.0892, 36.1009, 785],
+    name: "JENNY LAKE",
+    elevation: "2,067 m",
+    position: [-110.73, 43.758, 2069],
   },
 ];
 
@@ -64,9 +64,9 @@ export const createTerrainDemo = (): Demo => {
   return {
     name: "Terrain",
     view: {
-      center: [-112.064, 36.116, 1500],
-      distance: 10500,
-      orientation: [0.45, -1.05, 0],
+      center: [-110.775, 43.746, 2900],
+      distance: 11500,
+      orientation: [1.15, -1.05, 0],
       fieldOfView: 45,
     },
     layers,
