@@ -1,29 +1,172 @@
 @group(1) @binding(0) var<storage, read_write> tiles: array<Tile>;
 @group(1) @binding(1) var<storage, read_write> count: atomic<u32>;
-@group(1) @binding(2) var<storage, read_write> elevation_cache: array<MapEntry>;
-@group(1) @binding(3) var<storage, read> imagery_map: array<MapEntry>;
-@group(1) @binding(4) var<storage, read> elevation_map: array<MapEntry>;
-@group(1) @binding(5) var elevation_textures: texture_2d_array<f32>;
-@group(1) @binding(6) var imagery_textures: texture_2d_array<f32>;
+@group(1) @binding(2) var<storage, read> imagery_map: array<MapEntry>;
+@group(1) @binding(3) var<storage, read> elevation_map: array<MapEntry>;
+@group(1) @binding(4) var elevation_textures: texture_2d_array<f32>;
+@group(1) @binding(5) var imagery_textures: texture_2d_array<f32>;
 
 override device_pixel_ratio: f32 = 1.0;
 
+const WORKGROUP_SIZE = 64u;
+const QUEUE_SIZE = 1000u;
+
+var<workgroup> queue_a: array<vec2<u32>, QUEUE_SIZE>;
+var<workgroup> queue_b: array<vec2<u32>, QUEUE_SIZE>;
+var<workgroup> level_count_wg: u32;
+var<workgroup> next_count: atomic<u32>;
+
+@compute @workgroup_size(64)
+fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
+    let lid = local_id.x;
+    let subdivide_pixel_threshold = tile_split_threshold(imagery_textures);
+    let pixel_scale = max(round(view.screen_size * min(device_pixel_ratio, 2.0)), vec2<f32>(1.0)) * 0.5;
+    let spherical = view.distance >= SPHERICAL_DISTANCE;
+    let sphere_offset = vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
+    let rows = transpose(view.projection);
+    let planes = frustum_planes(rows);
+    let camera = -rows[3].xyz * rows[3].w + sphere_offset;
+    let camera_distance = length(camera);
+
+    if lid == 0u {
+        queue_a[0] = pack_tile(vec3<u32>(0u, 0u, 0u));
+        level_count_wg = 1u;
+        atomicStore(&next_count, 0u);
+        atomicStore(&count, 0u);
+    }
+
+    var use_a = true;
+    loop {
+        let level_count = workgroupUniformLoad(&level_count_wg);
+        if level_count == 0u {
+            break;
+        }
+
+        for (var i = lid; i < level_count; i += WORKGROUP_SIZE) {
+            let tile = unpack_tile(select(queue_b[i], queue_a[i], use_a));
+            let x = tile.x;
+            let y = tile.y;
+            let z = tile.z;
+            let shift = 31u - z;
+            let inside = (view.center.x >> shift) == x && (view.center.y >> shift) == y;
+
+            let l1 = tile_local(tile);
+            let l2 = tile_local(vec3<u32>(x + 1u, y, z));
+            let l3 = tile_local(vec3<u32>(x, y + 1u, z));
+            let l4 = tile_local(vec3<u32>(x + 1u, y + 1u, z));
+
+            if !inside {
+                if spherical && z < 6u {
+                    let center = tile_local(vec3<u32>(2u * x + 1u, 2u * y + 1u, z + 1u));
+                    let radius = max(
+                        max(length(l1 - center), length(l2 - center)),
+                        max(length(l3 - center), length(l4 - center)),
+                    );
+                    let behind_horizon = dot(center + sphere_offset, camera) + radius * camera_distance < RADIUS * RADIUS;
+                    if behind_horizon || sphere_outside_frustum(center, radius, planes) {
+                        continue;
+                    }
+                } else {
+                    let min_z = min(min(l1.z, l2.z), min(l3.z, l4.z));
+                    let max_z = max(max(l1.z, l2.z), max(l3.z, l4.z));
+                    if quad_outside_frustum(array<vec3<f32>, 4>(l1, l2, l3, l4), max_z - min_z, planes) {
+                        continue;
+                    }
+                }
+            }
+
+            let c1 = view.projection * vec4<f32>(l1, 1.0);
+            let c2 = view.projection * vec4<f32>(l2, 1.0);
+            let c3 = view.projection * vec4<f32>(l3, 1.0);
+            let c4 = view.projection * vec4<f32>(l4, 1.0);
+
+            let cz = vec4<f32>(c1.z, c2.z, c3.z, c4.z);
+            let cw = vec4<f32>(c1.w, c2.w, c3.w, c4.w);
+
+            var subdivide = z < 2u || any(cw <= vec4(0.0)) || any(cz <= vec4(0.0));
+            if !subdivide {
+                let n1 = screen(c1);
+                let n2 = screen(c2);
+                let n3 = screen(c3);
+                let n4 = screen(c4);
+
+                let horizontal = max(
+                    length((n2 - n1) * pixel_scale),
+                    length((n4 - n3) * pixel_scale),
+                );
+                let vertical = max(
+                    length((n3 - n1) * pixel_scale),
+                    length((n4 - n2) * pixel_scale),
+                );
+                subdivide = max(horizontal, vertical) > subdivide_pixel_threshold;
+            }
+
+            if subdivide && z <= 22u && enqueue_children(tile, use_a) {
+                continue;
+            }
+
+            emit_tile(tile);
+        }
+
+        workgroupBarrier();
+        if lid == 0u {
+            level_count_wg = min(atomicLoad(&next_count), QUEUE_SIZE);
+            atomicStore(&next_count, 0u);
+        }
+        use_a = !use_a;
+    }
+
+    if lid == 0u {
+        atomicStore(&count, min(atomicLoad(&count), arrayLength(&tiles)));
+    }
+}
+
+fn enqueue_children(tile: vec3<u32>, use_a: bool) -> bool {
+    let out = atomicAdd(&next_count, 4u);
+    if out + 4u > QUEUE_SIZE {
+        return false;
+    }
+    let x = 2u * tile.x;
+    let y = 2u * tile.y;
+    let z = tile.z + 1u;
+    let c0 = pack_tile(vec3<u32>(x, y, z));
+    let c1 = pack_tile(vec3<u32>(x + 1u, y, z));
+    let c2 = pack_tile(vec3<u32>(x + 1u, y + 1u, z));
+    let c3 = pack_tile(vec3<u32>(x, y + 1u, z));
+    if use_a {
+        queue_b[out] = c0;
+        queue_b[out + 1u] = c1;
+        queue_b[out + 2u] = c2;
+        queue_b[out + 3u] = c3;
+    } else {
+        queue_a[out] = c0;
+        queue_a[out + 1u] = c1;
+        queue_a[out + 2u] = c2;
+        queue_a[out + 3u] = c3;
+    }
+    return true;
+}
+
+fn emit_tile(tile: vec3<u32>) {
+    let slot = atomicAdd(&count, 1u);
+    if slot >= arrayLength(&tiles) {
+        return;
+    }
+    let imagery_texture = lookup(tile, &imagery_map);
+    let elevation_texture = lookup(tile, &elevation_map);
+    tiles[slot] = Tile(tile, imagery_texture, elevation_texture);
+}
+
+fn pack_tile(tile: vec3<u32>) -> vec2<u32> {
+    return vec2<u32>(tile.x | (tile.z << 24u), tile.y);
+}
+
+fn unpack_tile(packed: vec2<u32>) -> vec3<u32> {
+    return vec3<u32>(packed.x & 0xffffffu, packed.y, packed.x >> 24u);
+}
+
 fn tile_elevation(tile: vec3<u32>) -> f32 {
-    let size = arrayLength(&elevation_cache);
-    let h = index_hash(tile, size);
-    let cached = elevation_cache[h];
-    if all(cached.key == tile) {
-        return bitcast<f32>(cached.value);
-    }
     let index = lookup(tile, &elevation_map);
-    if index.x == 0xffffffffu {
-        return 0.0;
-    }
-    let elevation = sample_elevation(elevation_textures, tile, vec2<f32>(), index);
-    if index.y == 0 {
-        elevation_cache[h] = MapEntry(tile, bitcast<u32>(elevation));
-    }
-    return elevation;
+    return sample_elevation(elevation_textures, tile, vec2<f32>(), index);
 }
 
 fn tile_local(tile: vec3<u32>) -> vec3<f32> {
@@ -34,111 +177,6 @@ fn tile_local(tile: vec3<u32>) -> vec3<f32> {
 
 fn screen(v: vec4<f32>) -> vec2<f32> {
     return v.xy / v.w;
-}
-
-@compute @workgroup_size(1)
-fn main(@builtin(global_invocation_id) global_id: vec3<u32>) {
-    let subdivide_pixel_threshold = tile_split_threshold(imagery_textures);
-    let pixel_scale = max(round(view.screen_size * min(device_pixel_ratio, 2.0)), vec2<f32>(1.0)) * 0.5;
-    let spherical = view.distance >= SPHERICAL_DISTANCE;
-    let sphere_offset = vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
-    let rows = transpose(view.projection);
-    let planes = frustum_planes(rows);
-    let camera = -rows[3].xyz * rows[3].w + sphere_offset;
-    let camera_distance = length(camera);
-
-    var stack: array<vec3<u32>, 256>;
-    var index = 1u;
-    var total = 0u;
-
-    stack[0] = vec3<u32>(0, 0, 0);
-
-    while index > 0u {
-        index -= 1u;
-        let tile = stack[index];
-        let x = tile.x;
-        let y = tile.y;
-        let z = tile.z;
-
-        let shift = 31u - z;
-        let inside = (view.center.x >> shift) == x && (view.center.y >> shift) == y;
-
-        let l1 = tile_local(tile);
-        let l2 = tile_local(vec3<u32>(x + 1, y, z));
-        let l3 = tile_local(vec3<u32>(x, y + 1, z));
-        let l4 = tile_local(vec3<u32>(x + 1, y + 1, z));
-
-        if !inside {
-            if spherical && z < 6u {
-                let center = tile_local(vec3<u32>(2u * x + 1u, 2u * y + 1u, z + 1u));
-                let radius = max(
-                    max(length(l1 - center), length(l2 - center)),
-                    max(length(l3 - center), length(l4 - center)),
-                );
-                let behind_horizon = dot(center + sphere_offset, camera) + radius * camera_distance < RADIUS * RADIUS;
-                if behind_horizon || sphere_outside_frustum(center, radius, planes) {
-                    continue;
-                }
-            } else {
-                let min_z = min(min(l1.z, l2.z), min(l3.z, l4.z));
-                let max_z = max(max(l1.z, l2.z), max(l3.z, l4.z));
-                if quad_outside_frustum(array<vec3<f32>, 4>(l1, l2, l3, l4), max_z - min_z, planes) {
-                    continue;
-                }
-            }
-        }
-
-        let c1 = view.projection * vec4<f32>(l1, 1.0);
-        let c2 = view.projection * vec4<f32>(l2, 1.0);
-        let c3 = view.projection * vec4<f32>(l3, 1.0);
-        let c4 = view.projection * vec4<f32>(l4, 1.0);
-
-        let cz = vec4<f32>(c1.z, c2.z, c3.z, c4.z);
-        let cw = vec4<f32>(c1.w, c2.w, c3.w, c4.w);
-
-        var subdivide = false;
-        if z < 2 || any(cw <= vec4(0.0)) || any(cz <= vec4(0.0)) {
-            subdivide = true;
-        } else {
-            let n1 = screen(c1);
-            let n2 = screen(c2);
-            let n3 = screen(c3);
-            let n4 = screen(c4);
-
-            let horizontal = max(
-                length((n2 - n1) * pixel_scale),
-                length((n4 - n3) * pixel_scale),
-            );
-            let vertical = max(
-                length((n3 - n1) * pixel_scale),
-                length((n4 - n2) * pixel_scale),
-            );
-            subdivide = max(horizontal, vertical) > subdivide_pixel_threshold;
-        }
-
-        if subdivide && z <= 22u {
-            stack[index] = vec3<u32>(2 * x, 2 * y, z + 1);
-            index++;
-            stack[index] = vec3<u32>(2 * x + 1, 2 * y, z + 1);
-            index++;
-            stack[index] = vec3<u32>(2 * x + 1, 2 * y + 1, z + 1);
-            index++;
-            stack[index] = vec3<u32>(2 * x, 2 * y + 1, z + 1);
-            index++;
-            continue;
-        }
-
-        if total >= arrayLength(&tiles) {
-            continue;
-        }
-
-        let imagery_texture = lookup(tile, &imagery_map);
-        let elevation_texture = lookup(tile, &elevation_map);
-        tiles[total] = Tile(tile, imagery_texture, elevation_texture);
-        total++;
-    }
-
-    atomicStore(&count, total);
 }
 
 struct MapEntry {

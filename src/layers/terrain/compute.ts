@@ -42,7 +42,7 @@ export const createComputePipeline = ({
       {
         binding: 2,
         visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: "storage" },
+        buffer: { type: "read-only-storage" },
       },
       {
         binding: 3,
@@ -52,15 +52,10 @@ export const createComputePipeline = ({
       {
         binding: 4,
         visibility: GPUShaderStage.COMPUTE,
-        buffer: { type: "read-only-storage" },
-      },
-      {
-        binding: 5,
-        visibility: GPUShaderStage.COMPUTE,
         texture: { viewDimension: "2d-array" },
       },
       {
-        binding: 6,
+        binding: 5,
         visibility: GPUShaderStage.COMPUTE,
         texture: { viewDimension: "2d-array" },
       },
@@ -92,30 +87,20 @@ export const createComputePipeline = ({
     usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
   });
 
-  const elevationCacheBuffer = $(() => {
-    void elevationTextures();
-    return createDataBuffer(
-      device,
-      GPUBufferUsage.STORAGE,
-      new Uint32Array(4 * 16376).fill(0xffffffff),
-    );
-  });
-
   const bindGroup = $(() =>
     device.createBindGroup({
       layout,
       entries: [
         { binding: 0, resource: { buffer: tilesBuffer } },
         { binding: 1, resource: { buffer: countBuffer } },
-        { binding: 2, resource: { buffer: elevationCacheBuffer() } },
-        { binding: 3, resource: { buffer: imageryMapBuffer } },
-        { binding: 4, resource: { buffer: elevationMapBuffer } },
+        { binding: 2, resource: { buffer: imageryMapBuffer } },
+        { binding: 3, resource: { buffer: elevationMapBuffer } },
         {
-          binding: 5,
+          binding: 4,
           resource: elevationTextures().createView({ dimension: "2d-array" }),
         },
         {
-          binding: 6,
+          binding: 5,
           resource: imageryTextures().createView({ dimension: "2d-array" }),
         },
       ],
