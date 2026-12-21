@@ -2,6 +2,7 @@ import type { MaybeSignal } from "signaloits";
 import { $, effect, resolve } from "signaloits";
 
 import { createDataBuffer } from "../../buffer";
+import { terrainDownsample } from "../../configuration";
 import type { Context } from "../../context";
 import type { Vec4 } from "../../model";
 import { buffer, f32, struct, u32, vec4f } from "../../storage";
@@ -88,39 +89,13 @@ export const createRenderPipeline = ({
     uniforms.value.pickId = pickId();
   });
 
-  const resolution = 64;
-  const count = resolution + 2;
-  const vertices = Array.from({ length: count + 1 }, (_, x) =>
-    Array.from({ length: count + 1 }, (_, y) => [
-      ...[x, y].map(
-        _ => (Math.min(Math.max(_ - 1, 0), resolution) / resolution) * 2 ** 31,
-      ),
-      [x, y].some(_ => _ === 0 || _ === count) ? 1 : 0,
-    ]),
-  ).flat(2);
-  const indexCount = count ** 2 * 6;
-  const indirectBuffer = createDataBuffer(
-    device,
-    GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST,
-    new Uint32Array([indexCount, 0, 0, 0, 0]),
-  );
-  const verticesBuffer = createDataBuffer(
-    device,
-    GPUBufferUsage.VERTEX,
-    new Uint32Array(vertices),
-  );
+  const resolution = $(() => {
+    const { width, height } = elevationTextures();
+    const size = Math.max(width, height);
+    return Math.max(32, Math.floor(size / 2 ** (terrainDownsample + 1)));
+  });
 
-  const indices = Array.from({ length: count }, (_, x) =>
-    Array.from({ length: count }, (_, y) => {
-      const i = y * (count + 1) + x;
-      return [i, i + (count + 2), i + (count + 1), i, i + 1, i + (count + 2)];
-    }).flat(),
-  ).flat();
-  const indicesBuffer = createDataBuffer(
-    device,
-    GPUBufferUsage.INDEX,
-    new Uint32Array(indices),
-  );
+  const mesh = $(() => createMesh(device, resolution()));
 
   const sampler = device.createSampler({
     magFilter: "linear",
@@ -162,6 +137,7 @@ export const createRenderPipeline = ({
     ...props,
     bindGroup,
     draw: (pass: GPURenderPassEncoder) => {
+      const { verticesBuffer, indicesBuffer, indirectBuffer } = mesh();
       pass.setVertexBuffer(0, verticesBuffer);
       pass.setIndexBuffer(indicesBuffer, "uint32");
       pass.drawIndexedIndirect(indirectBuffer, 0);
@@ -169,7 +145,7 @@ export const createRenderPipeline = ({
   });
 
   const update = (encoder: GPUCommandEncoder) => {
-    encoder.copyBufferToBuffer(countBuffer, 0, indirectBuffer, 4, 4);
+    encoder.copyBufferToBuffer(countBuffer, 0, mesh().indirectBuffer, 4, 4);
     uniforms.flush();
   };
 
@@ -178,4 +154,41 @@ export const createRenderPipeline = ({
     render,
     pick,
   };
+};
+
+const createMesh = (device: GPUDevice, resolution: number) => {
+  const count = resolution + 2;
+  const vertices = Array.from({ length: count + 1 }, (_, x) =>
+    Array.from({ length: count + 1 }, (_, y) => [
+      ...[x, y].map(
+        _ => (Math.min(Math.max(_ - 1, 0), resolution) / resolution) * 2 ** 31,
+      ),
+      [x, y].some(_ => _ === 0 || _ === count) ? 1 : 0,
+    ]),
+  ).flat(2);
+  const indexCount = count ** 2 * 6;
+  const indirectBuffer = createDataBuffer(
+    device,
+    GPUBufferUsage.INDIRECT | GPUBufferUsage.COPY_DST,
+    new Uint32Array([indexCount, 0, 0, 0, 0]),
+  );
+  const verticesBuffer = createDataBuffer(
+    device,
+    GPUBufferUsage.VERTEX,
+    new Uint32Array(vertices),
+  );
+
+  const indices = Array.from({ length: count }, (_, x) =>
+    Array.from({ length: count }, (_, y) => {
+      const i = y * (count + 1) + x;
+      return [i, i + (count + 2), i + (count + 1), i, i + 1, i + (count + 2)];
+    }).flat(),
+  ).flat();
+  const indicesBuffer = createDataBuffer(
+    device,
+    GPUBufferUsage.INDEX,
+    new Uint32Array(indices),
+  );
+
+  return { verticesBuffer, indicesBuffer, indirectBuffer };
 };
