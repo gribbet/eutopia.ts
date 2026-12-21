@@ -8,9 +8,12 @@ struct TerrainUniforms {
     saturation: f32,
     outline: vec4<f32>,
     pick_id: u32,
+    resolution: f32,
 };
 
 @group(1) @binding(4) var<uniform> uniforms: TerrainUniforms;
+
+override device_pixel_ratio: f32 = 1.0;
 
 struct VertexIn {
     @builtin(instance_index) instance_index: u32,
@@ -32,11 +35,11 @@ fn vertex(input: VertexIn) -> VertexOut {
     let tile = tiles[i].tile;
     let index = tiles[i].elevation_texture;
     let uv = vec2<f32>(input.uvw.xy) / ONE;
-    let alt = sample_elevation(elevation_textures, tile, uv, index);
     let tile_xy = tile.xy << vec2<u32>(31u - tile.z);
     let tile_size = f32(1u << (31u - tile.z));
     let offset = vec2<u32>(round(uv * tile_size));
     let xy = tile_xy + offset;
+    let alt = morphed_elevation(tile, index, uv, xy, tile_size);
     let skirt = select(0.0, -0.1 * tile_size * CIRCUMFERENCE / ONE, input.uvw.z > 0);
     let world = Position(xy.x, xy.y, alt + skirt);
     let local = transform(world, view.center, view.projection);
@@ -75,4 +78,42 @@ fn render(input: VertexOut) -> RenderOutput {
 @fragment
 fn pick(input: VertexOut) -> PickOutput {
     return pack_pick(input.local, uniforms.pick_id);
+}
+
+fn tile_morph(xy: vec2<u32>, tile_size: f32) -> f32 {
+    let local = transform(Position(xy.x, xy.y, view.center.z), view.center, view.projection);
+    let w = (view.projection * vec4<f32>(local, 1.0)).w;
+    if w <= 0.0 {
+        return 0.0;
+    }
+    let pixel_scale = max(round(view.screen_size.y * min(device_pixel_ratio, 2.0)), 1.0) * 0.5;
+    let focal_px = length(vec3<f32>(view.projection[0].y, view.projection[1].y, view.projection[2].y)) * pixel_scale;
+    let cos_lat = 1.0 / cosh((f32(xy.y) / ONE - 0.5) * (2.0 * PI));
+    let tile_px = (tile_size / ONE) * CIRCUMFERENCE * cos_lat * focal_px / w;
+    return smoothstep(0.0, 1.0, log2(tile_split_threshold(imagery_textures) / tile_px));
+}
+
+fn morphed_elevation(
+    tile: vec3<u32>,
+    index: vec2<u32>,
+    uv: vec2<f32>,
+    xy: vec2<u32>,
+    tile_size: f32,
+) -> f32 {
+    if index.x == 0xffffffffu {
+        return 0.0;
+    }
+    let alt = sample_elevation(elevation_textures, tile, uv, index);
+    let odd = vec2<u32>(round(uv * uniforms.resolution)) & vec2<u32>(1u);
+    if all(odd == vec2<u32>(0u)) {
+        return alt;
+    }
+    let morph = tile_morph(xy, tile_size);
+    if morph <= 0.0 {
+        return alt;
+    }
+    let step = vec2<f32>(odd) / uniforms.resolution;
+    let alt_a = sample_elevation(elevation_textures, tile, uv - step, index);
+    let alt_b = sample_elevation(elevation_textures, tile, uv + step, index);
+    return mix(alt, 0.5 * (alt_a + alt_b), morph);
 }

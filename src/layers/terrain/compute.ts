@@ -72,7 +72,7 @@ export const createComputePipeline = ({
     compute: {
       module,
       entryPoint: "main",
-      constants: { device_pixel_ratio: devicePixelRatio },
+      constants: { ["device_pixel_ratio"]: devicePixelRatio },
     },
   });
 

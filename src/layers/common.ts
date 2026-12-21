@@ -83,13 +83,12 @@ export const createLayerRenderer = ({
     device,
     $(() => ({
       layout: pipelineLayout,
-      vertex: { module, entryPoint: "vertex", buffers },
+      vertex: { module, entryPoint: "vertex", buffers, constants },
       primitive: { topology },
       depthStencil: depthStencil(),
       fragment: {
         module,
         entryPoint: "render",
-        constants,
         targets: [
           {
             format,
@@ -109,7 +108,7 @@ export const createLayerRenderer = ({
     device,
     $(() => ({
       layout: pipelineLayout,
-      vertex: { module, entryPoint: "vertex", buffers },
+      vertex: { module, entryPoint: "vertex", buffers, constants },
       primitive: { topology },
       depthStencil: pickDepthStencil(),
       fragment: {

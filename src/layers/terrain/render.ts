@@ -34,7 +34,13 @@ export const createRenderPipeline = ({
   depthWrite?: MaybeSignal<boolean | undefined>;
   polygonOffset?: MaybeSignal<number | undefined>;
 }) => {
-  const { device } = context;
+  const { device, devicePixelRatio } = context;
+
+  const resolution = $(() => {
+    const { width, height } = elevationTextures();
+    const size = Math.max(width, height);
+    return Math.max(32, Math.floor(size / 2 ** terrainDownsample));
+  });
 
   const bindGroupLayout = device.createBindGroupLayout({
     entries: [
@@ -45,7 +51,7 @@ export const createRenderPipeline = ({
       },
       {
         binding: 1,
-        visibility: GPUShaderStage.FRAGMENT,
+        visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
         texture: { viewDimension: "2d-array" },
       },
       {
@@ -60,7 +66,7 @@ export const createRenderPipeline = ({
       },
       {
         binding: 4,
-        visibility: GPUShaderStage.FRAGMENT,
+        visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
         buffer: { type: "uniform" },
       },
     ],
@@ -72,6 +78,7 @@ export const createRenderPipeline = ({
       saturation: f32(),
       outline: vec4f(),
       pickId: u32(),
+      resolution: f32(),
     }),
     device,
     { usage: GPUBufferUsage.UNIFORM },
@@ -88,11 +95,8 @@ export const createRenderPipeline = ({
   effect(() => {
     uniforms.value.pickId = pickId();
   });
-
-  const resolution = $(() => {
-    const { width, height } = elevationTextures();
-    const size = Math.max(width, height);
-    return Math.max(32, Math.floor(size / 2 ** terrainDownsample));
+  effect(() => {
+    uniforms.value.resolution = resolution();
   });
 
   const mesh = $(() => createMesh(device, resolution()));
@@ -134,6 +138,7 @@ export const createRenderPipeline = ({
     ],
     topology: "triangle-list",
     shader,
+    constants: { ["device_pixel_ratio"]: devicePixelRatio },
     ...props,
     bindGroup,
     draw: (pass: GPURenderPassEncoder) => {
