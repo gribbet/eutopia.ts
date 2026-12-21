@@ -102,7 +102,9 @@ fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
                     length((n3 - n1) * pixel_scale),
                     length((n4 - n2) * pixel_scale),
                 );
-                subdivide = (horizontal + vertical) * 0.5 > subdivide_pixel_threshold;
+                let min_w = min(min(cw.x, cw.y), min(cw.z, cw.w));
+                let distance_bias = sqrt(max(min_w / rows[3].w, 1.0));
+                subdivide = (horizontal + vertical) * 0.5 > subdivide_pixel_threshold * distance_bias;
             }
 
             if subdivide && z <= 22u && enqueue_children(tile, use_a) {

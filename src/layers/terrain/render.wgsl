@@ -90,7 +90,8 @@ fn tile_morph(xy: vec2<u32>, tile_size: f32) -> f32 {
     let focal_px = length(vec3<f32>(view.projection[0].y, view.projection[1].y, view.projection[2].y)) * pixel_scale;
     let cos_lat = 1.0 / cosh((f32(xy.y) / ONE - 0.5) * (2.0 * PI));
     let tile_px = (tile_size / ONE) * CIRCUMFERENCE * cos_lat * focal_px / w;
-    return smoothstep(0.0, 1.0, log2(tile_split_threshold(imagery_textures) / tile_px));
+    let distance_bias = sqrt(max(w / view.projection[3][3], 1.0));
+    return smoothstep(0.0, 1.0, log2(tile_split_threshold(imagery_textures) * distance_bias / tile_px));
 }
 
 fn morphed_elevation(
