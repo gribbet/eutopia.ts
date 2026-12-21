@@ -6,7 +6,6 @@ import {
   createViewTransition,
   createWorld,
   defer,
-  effect,
   now,
   root,
   signal,
@@ -39,7 +38,10 @@ export const createApp = () =>
     const [targetView, setTargetView] = signal<View>(globe.view);
     const view = createViewTransition(targetView);
 
-    effect(() => setTargetView(active().view));
+    const selectDemo = (demo: Demo) => {
+      setActive(demo);
+      setTargetView(demo.view);
+    };
 
     const layers = [
       terrainLayer({
@@ -65,7 +67,7 @@ export const createApp = () =>
       setView: setTargetView,
     });
 
-    const switcher = createSwitcher(demos, active, setActive);
+    const switcher = createSwitcher(demos, active, selectDemo);
     document.body.appendChild(switcher);
 
     defer(() => {
