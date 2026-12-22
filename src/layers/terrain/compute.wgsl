@@ -47,66 +47,58 @@ fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
 
         for (var i = lid; i < level_count; i += WORKGROUP_SIZE) {
             let tile = unpack_tile(select(queue_b[i], queue_a[i], use_a));
-            let x = tile.x;
-            let y = tile.y;
-            let z = tile.z;
-            let shift = 31u - z;
-            let inside = (view.center.x >> shift) == x && (view.center.y >> shift) == y;
 
-            let l1 = tile_local(tile);
-            let l2 = tile_local(vec3<u32>(x + 1u, y, z));
-            let l3 = tile_local(vec3<u32>(x, y + 1u, z));
-            let l4 = tile_local(vec3<u32>(x + 1u, y + 1u, z));
+            if tile.z < 2u && enqueue_children(tile, use_a) {
+                continue;
+            }
 
-            if !inside {
-                if z < 6u {
-                    let center = tile_local(vec3<u32>(2u * x + 1u, 2u * y + 1u, z + 1u));
-                    let radius = max(
-                        max(length(l1 - center), length(l2 - center)),
-                        max(length(l3 - center), length(l4 - center)),
-                    );
-                    let behind_horizon = dot(center + sphere_offset, camera) + radius * camera_distance < RADIUS * RADIUS;
-                    if behind_horizon || sphere_outside_frustum(center, radius, planes) {
-                        continue;
-                    }
-                } else {
-                    let min_z = min(min(l1.z, l2.z), min(l3.z, l4.z));
-                    let max_z = max(max(l1.z, l2.z), max(l3.z, l4.z));
-                    if quad_outside_frustum(array<vec3<f32>, 4>(l1, l2, l3, l4), max_z - min_z, planes) {
-                        continue;
-                    }
+            let corners = tile_corners(tile);
+            let bounds = tile_bounds(tile, corners);
+
+            if tile.z < 6u {
+                let behind_horizon = dot(bounds.center + sphere_offset, camera) + bounds.radius * camera_distance < RADIUS * RADIUS;
+                if behind_horizon || sphere_outside_frustum(bounds.center, bounds.radius, planes) {
+                    continue;
+                }
+            } else {
+                let min_z = min(min(corners[0].z, corners[1].z), min(corners[2].z, corners[3].z));
+                let max_z = max(max(corners[0].z, corners[1].z), max(corners[2].z, corners[3].z));
+                let curvature = (bounds.radius * bounds.radius) / (2.0 * RADIUS);
+                if quad_outside_frustum(corners, (max_z - min_z) + curvature, planes) {
+                    continue;
                 }
             }
 
-            let c1 = view.projection * vec4<f32>(l1, 1.0);
-            let c2 = view.projection * vec4<f32>(l2, 1.0);
-            let c3 = view.projection * vec4<f32>(l3, 1.0);
-            let c4 = view.projection * vec4<f32>(l4, 1.0);
+            let c0 = view.projection * vec4<f32>(corners[0], 1.0);
+            let c1 = view.projection * vec4<f32>(corners[1], 1.0);
+            let c2 = view.projection * vec4<f32>(corners[2], 1.0);
+            let c3 = view.projection * vec4<f32>(corners[3], 1.0);
 
-            let cz = vec4<f32>(c1.z, c2.z, c3.z, c4.z);
-            let cw = vec4<f32>(c1.w, c2.w, c3.w, c4.w);
+            let cz = vec4<f32>(c0.z, c1.z, c2.z, c3.z);
+            let cw = vec4<f32>(c0.w, c1.w, c2.w, c3.w);
+            let crosses_camera = dot(rows[3], vec4<f32>(bounds.center, 1.0)) <= bounds.radius;
 
-            var subdivide = z < 2u || any(cw <= vec4(0.0)) || any(cz <= vec4(0.0));
+            var subdivide = crosses_camera || any(cw <= vec4<f32>(0.0)) || any(cz <= vec4<f32>(0.0));
             if !subdivide {
+                let n0 = screen(c0);
                 let n1 = screen(c1);
                 let n2 = screen(c2);
                 let n3 = screen(c3);
-                let n4 = screen(c4);
 
                 let horizontal = max(
-                    length((n2 - n1) * pixel_scale),
-                    length((n4 - n3) * pixel_scale),
+                    length((n1 - n0) * pixel_scale),
+                    length((n3 - n2) * pixel_scale),
                 );
                 let vertical = max(
+                    length((n2 - n0) * pixel_scale),
                     length((n3 - n1) * pixel_scale),
-                    length((n4 - n2) * pixel_scale),
                 );
                 let min_w = min(min(cw.x, cw.y), min(cw.z, cw.w));
                 let distance_bias = sqrt(max(min_w / rows[3].w, 1.0));
                 subdivide = (horizontal + vertical) * 0.5 > subdivide_pixel_threshold * distance_bias;
             }
 
-            if subdivide && z <= 22u && enqueue_children(tile, use_a) {
+            if subdivide && tile.z <= 22u && enqueue_children(tile, use_a) {
                 continue;
             }
 
@@ -124,6 +116,37 @@ fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
     if lid == 0u {
         atomicStore(&count, min(atomicLoad(&count), arrayLength(&tiles)));
     }
+}
+
+struct Bounds {
+    center: vec3<f32>,
+    radius: f32,
+}
+
+fn tile_corners(tile: vec3<u32>) -> array<vec3<f32>, 4> {
+    let x = tile.x;
+    let y = tile.y;
+    let z = tile.z;
+    return array<vec3<f32>, 4>(
+        tile_local(tile),
+        tile_local(vec3<u32>(x + 1u, y, z)),
+        tile_local(vec3<u32>(x, y + 1u, z)),
+        tile_local(vec3<u32>(x + 1u, y + 1u, z)),
+    );
+}
+
+fn tile_bounds(tile: vec3<u32>, corners: array<vec3<f32>, 4>) -> Bounds {
+    if tile.z < 6u {
+        let center = tile_local(vec3<u32>(2u * tile.x + 1u, 2u * tile.y + 1u, tile.z + 1u));
+        let radius = max(
+            max(length(corners[0] - center), length(corners[1] - center)),
+            max(length(corners[2] - center), length(corners[3] - center)),
+        );
+        return Bounds(center, radius);
+    }
+    let center = (corners[0] + corners[1] + corners[2] + corners[3]) * 0.25;
+    let radius = max(length(corners[0] - corners[3]), length(corners[1] - corners[2])) * 0.5;
+    return Bounds(center, radius);
 }
 
 fn imagery_ready() -> bool {
