@@ -171,11 +171,7 @@ export const object = createLayerType<ObjectProps>(
       const indices = createDataBuffer(
         device,
         GPUBufferUsage.INDEX,
-        new Uint8Array(
-          indicesData.buffer,
-          indicesData.byteOffset,
-          indicesData.byteLength,
-        ),
+        indicesData,
       );
       setMeshBuffers({
         vertex,
