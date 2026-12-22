@@ -22,10 +22,10 @@ export const createTextureGroup = ({
   layers?: number;
   size?: Vec2;
   mipmap?: boolean;
-  load?: (key: ImageSource, signal: AbortSignal) => Promise<ImageData>;
+  load?: (key: ImageSource, signal: AbortSignal) => Promise<ImageBitmap>;
   loadMipmaps?: (
     key: ImageSource,
-    image: ImageData,
+    image: ImageBitmap,
     signal: AbortSignal,
   ) => Promise<readonly TextureCopy[]>;
   onLoad?: (
@@ -144,7 +144,7 @@ export const createTextureGroup = ({
   };
 
   const upload = async (
-    image: ImageData,
+    image: ImageBitmap,
     index: number,
     mipmaps: readonly TextureCopy[],
     signal: AbortSignal,
@@ -189,8 +189,9 @@ export const createTextureGroup = ({
     signal: AbortSignal,
   ): Promise<number | undefined> => {
     loading++;
+    let image: ImageBitmap | undefined;
     try {
-      const image = await load(key, signal);
+      image = await load(key, signal);
       signal.throwIfAborted();
       const { width, height } = image;
 
@@ -219,6 +220,7 @@ export const createTextureGroup = ({
       console.warn("Failed to load texture", error);
       return undefined;
     } finally {
+      image?.close();
       loading--;
     }
   };

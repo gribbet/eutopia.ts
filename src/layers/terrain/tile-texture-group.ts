@@ -49,7 +49,7 @@ export const createTileTextureGroup = ({
 
   const loadTileMipmaps = async (
     [x, y, z]: Vec3,
-    { width: imageWidth, height: imageHeight }: ImageData,
+    { width: imageWidth, height: imageHeight }: ImageBitmap,
     signal: AbortSignal,
   ): Promise<TextureCopy[]> => {
     const copies: TextureCopy[] = [];
