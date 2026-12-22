@@ -34,7 +34,7 @@ const renderTextImage = ({
   font: string;
   fontSize: number;
 }) => {
-  canvas ??= new OffscreenCanvas(1, 1);
+  canvas ??= new OffscreenCanvas(0, 0);
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) throw new Error("No context");
 
@@ -49,14 +49,15 @@ const renderTextImage = ({
   const x = width / 2;
   const y = padding + ascent;
 
-  canvas.width = width;
-  canvas.height = height;
+  if (width > canvas.width || height > canvas.height) {
+    canvas.width = Math.max(canvas.width, width);
+    canvas.height = Math.max(canvas.height, height);
+    context.font = fontString;
+    context.fillStyle = "white";
+    context.textAlign = "center";
+    context.textBaseline = "alphabetic";
+  } else context.clearRect(0, 0, width, height);
 
-  context.font = fontString;
-  context.fillStyle = "white";
-  context.textAlign = "center";
-  context.textBaseline = "alphabetic";
-  context.clearRect(0, 0, width, height);
   context.fillText(text, x, y);
 
   return context.getImageData(0, 0, width, height);
