@@ -122,27 +122,29 @@ export const createComputePipeline = ({
     if (reading) return;
     reading = true;
 
-    const encoder = device.createCommandEncoder();
-    encoder.copyBufferToBuffer(tilesBuffer, 0, buffer, 0, buffer.size);
-    encoder.copyBufferToBuffer(countBuffer, 0, countReadBuffer, 0, 4);
-    device.queue.submit([encoder.finish()]);
+    try {
+      const encoder = device.createCommandEncoder();
+      encoder.copyBufferToBuffer(tilesBuffer, 0, buffer, 0, buffer.size);
+      encoder.copyBufferToBuffer(countBuffer, 0, countReadBuffer, 0, 4);
+      device.queue.submit([encoder.finish()]);
 
-    await Promise.all([
-      countReadBuffer.mapAsync(GPUMapMode.READ),
-      buffer.mapAsync(GPUMapMode.READ),
-    ]);
-    const [count = 0] = new Uint32Array(countReadBuffer.getMappedRange());
-    const result = new Uint32Array(buffer.getMappedRange().slice(0));
-
-    countReadBuffer.unmap();
-    buffer.unmap();
-    reading = false;
-
-    return Array.from({ length: count }, (_, i): [number, number, number] => [
-      result[i * 8] ?? 0,
-      result[i * 8 + 1] ?? 0,
-      result[i * 8 + 2] ?? 0,
-    ]);
+      await Promise.all([
+        countReadBuffer.mapAsync(GPUMapMode.READ),
+        buffer.mapAsync(GPUMapMode.READ),
+      ]);
+      const [count = 0] = new Uint32Array(countReadBuffer.getMappedRange());
+      if (count === 0) return [];
+      const result = new Uint32Array(buffer.getMappedRange(0, count * 32));
+      return Array.from({ length: count }, (_, i): [number, number, number] => [
+        result[i * 8] ?? 0,
+        result[i * 8 + 1] ?? 0,
+        result[i * 8 + 2] ?? 0,
+      ]);
+    } finally {
+      countReadBuffer.unmap();
+      buffer.unmap();
+      reading = false;
+    }
   };
 
   return {
