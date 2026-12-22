@@ -40,29 +40,25 @@ export const createControl = ({
   const recenter = async () => {
     const { width, height } = element.getBoundingClientRect();
     const result = await pick([width / 2, height / 2]);
-    if (!result?.id) return;
-    const { position } = result;
-
-    const current = view();
-    const { center, distance, orientation, fieldOfView } = current;
-    const [yaw, pitch] = orientation;
-    const [x, y, z] = enuFromPosition(center, position);
-    const fieldScale =
-      Math.tan(Math.PI / 8) / Math.tan(degreesToRadians(fieldOfView) / 2);
-    const zCam =
-      z * Math.cos(pitch) -
-      (x * Math.sin(yaw) + y * Math.cos(yaw)) * Math.sin(pitch);
-
-    setView({
-      ...current,
-      center: position,
-      distance: distance - zCam / fieldScale,
-    });
+    if (result?.id) setView(recenterAt(view(), result.position));
   };
 
   const pickZoomTarget = async (xy: Vec2) => {
     const result = await pick(xy);
     if (result?.id && zoomTarget) zoomTarget = result.position;
+  };
+
+  const getZoomTarget = (current: View, [clientX, clientY]: Vec2): Vec3 => {
+    if (!zoomTarget) {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      const x = clientX - left;
+      const y = clientY - top;
+      const [, , altitude] = current.center;
+      zoomTarget =
+        pickFlat(x, y, altitude, current, [width, height]) ?? current.center;
+      void pickZoomTarget([x, y]);
+    }
+    return zoomTarget;
   };
 
   const onPointerDown = ({ pointerId, clientX, clientY }: PointerEvent) => {
@@ -86,8 +82,8 @@ export const createControl = ({
       return;
     }
 
-    const current: Vec2 = [clientX, clientY];
-    pointers.set(pointerId, current);
+    const position: Vec2 = [clientX, clientY];
+    pointers.set(pointerId, position);
     if (world.isDragging()) return;
 
     if (pointers.size === 1) {
@@ -99,22 +95,17 @@ export const createControl = ({
       else if (buttons === 2) setView(orbit(view(), delta));
     } else if (pointers.size === 2) {
       const other = otherPointer(pointers, pointerId);
-      if (other)
-        setView(
-          pinch(
-            view(),
-            previous,
-            current,
-            other,
-            element.getBoundingClientRect(),
-          ),
-        );
+      if (!other) return;
+      const current = view();
+      const target = getZoomTarget(current, midpoint(position, other));
+      setView(pinch(current, previous, position, other, target));
     }
   };
 
   const onPointerUp = ({ pointerId }: PointerEvent) => {
     pointers.delete(pointerId);
     zoomTarget = undefined;
+    if (pointers.size === 1 && !world.isDragging()) void recenter();
   };
 
   const onWheel = (event: WheelEvent) => {
@@ -124,13 +115,8 @@ export const createControl = ({
 
     const { clientX, clientY, deltaY } = event;
     const current = view();
-    if (!zoomTarget) {
-      const rect = element.getBoundingClientRect();
-      zoomTarget = flatTarget(current, [clientX, clientY], rect);
-      void pickZoomTarget([clientX - rect.left, clientY - rect.top]);
-    }
-
-    setView(zoomAt(current, zoomTarget, Math.exp(deltaY * 0.001)));
+    const target = getZoomTarget(current, [clientX, clientY]);
+    setView(zoomAt(current, target, Math.exp(deltaY * 0.001)));
   };
 
   const preventDefault = (_: Event) => _.preventDefault();
@@ -143,20 +129,31 @@ export const createControl = ({
   element.addEventListener("pointerup", onPointerUp, { signal });
   element.addEventListener("pointercancel", onPointerUp, { signal });
   element.addEventListener("wheel", onWheel, { passive: false, signal });
-  element.addEventListener("gesturestart", preventDefault, {
-    passive: false,
-    signal,
-  });
-  element.addEventListener("gesturechange", preventDefault, {
-    passive: false,
-    signal,
-  });
-  element.addEventListener("contextmenu", preventDefault, { signal });
+  ["gesturestart", "gesturechange", "contextmenu"].forEach(_ =>
+    element.addEventListener(_, preventDefault, { passive: false, signal }),
+  );
 
   defer(() => {
     abortController.abort();
     element.style.touchAction = "";
   });
+};
+
+const recenterAt = (current: View, position: Vec3): View => {
+  const { center, distance, orientation, fieldOfView } = current;
+  const [yaw, pitch] = orientation;
+  const [x, y, z] = enuFromPosition(center, position);
+  const fieldScale =
+    Math.tan(Math.PI / 8) / Math.tan(degreesToRadians(fieldOfView) / 2);
+  const zCam =
+    z * Math.cos(pitch) -
+    (x * Math.sin(yaw) + y * Math.cos(yaw)) * Math.sin(pitch);
+
+  return {
+    ...current,
+    center: position,
+    distance: distance - zCam / fieldScale,
+  };
 };
 
 const pan = (current: View, [deltaX, deltaY]: Vec2, height: number): View => {
@@ -193,19 +190,21 @@ const pinch = (
   [prevX, prevY]: Vec2,
   [currX, currY]: Vec2,
   [otherX, otherY]: Vec2,
-  rect: DOMRect,
+  target: Vec3,
 ): View => {
-  const mid: Vec2 = [(currX + otherX) / 2, (currY + otherY) / 2];
-  const prevDist = Math.hypot(prevX - otherX, prevY - otherY);
-  const currDist = Math.hypot(currX - otherX, currY - otherY);
+  const prevDx = prevX - otherX;
+  const prevDy = prevY - otherY;
+  const currDx = currX - otherX;
+  const currDy = currY - otherY;
+  const prevDist = Math.hypot(prevDx, prevDy);
+  const currDist = Math.hypot(currDx, currDy);
   const next =
     prevDist > 1 && currDist > 1
-      ? zoomAt(current, flatTarget(current, mid, rect), prevDist / currDist)
+      ? zoomAt(current, target, prevDist / currDist)
       : current;
 
   const deltaAngle = wrapRadDelta(
-    Math.atan2(currY - otherY, currX - otherX) -
-      Math.atan2(prevY - otherY, prevX - otherX),
+    Math.atan2(currDy, currDx) - Math.atan2(prevDy, prevDx),
   );
   const deltaPitch = ((currY - prevY) / 2) * 0.01;
   const [yaw, pitch, roll] = next.orientation;
@@ -218,17 +217,10 @@ const pinch = (
 const clampPitch = (pitch: number) =>
   Math.max(-Math.PI / 2, Math.min(0, pitch));
 
-const flatTarget = (
-  view: View,
-  [clientX, clientY]: Vec2,
-  { left, top, width, height }: DOMRect,
-): Vec3 => {
-  const [, , altitude] = view.center;
-  return (
-    pickFlat(clientX - left, clientY - top, altitude, view, [width, height]) ??
-    view.center
-  );
-};
+const midpoint = ([ax, ay]: Vec2, [bx, by]: Vec2): Vec2 => [
+  (ax + bx) / 2,
+  (ay + by) / 2,
+];
 
 const otherPointer = (pointers: Map<number, Vec2>, excludeId: number) => {
   for (const [id, position] of pointers) if (id !== excludeId) return position;
