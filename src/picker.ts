@@ -17,8 +17,9 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   const xyReadOffset = 0;
   const zReadOffset = readStride;
   const idReadOffset = readStride * 2;
+  const readBufferCount = 3;
 
-  const { element, device, pixelSize } = context;
+  const { device, size, pixelSize } = context;
 
   const xyTexture = createTexture(device, {
     size: [1, 1],
@@ -52,10 +53,14 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   const idView = idTexture.createView();
   const depthView = depthTexture.createView();
 
-  const readBuffer = createBuffer(device, {
-    size: readStride * 3,
-    usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
-  });
+  const available = new Set(
+    Array.from({ length: readBufferCount }, () =>
+      createBuffer(device, {
+        size: readStride * 3,
+        usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+      }),
+    ),
+  );
 
   const viewportData = new Float32Array([0, 0, 1, 1]);
   const viewportBuffer = createDataBuffer(
@@ -72,23 +77,21 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     ],
   });
 
-  let pending:
-    | {
-        xy: Vec2;
-        state: "queued" | "encoded" | "reading";
-        promise: Promise<PickResult>;
-        resolve: (result: PickResult) => void;
-        reject: (reason?: unknown) => void;
-      }
-    | undefined;
+  type PickRequest = {
+    xy: Vec2;
+    promise: Promise<PickResult>;
+    resolve: (result: PickResult) => void;
+    reject: (reason?: unknown) => void;
+  };
 
-  const pick = async (xy: Vec2) => {
-    while (pending) {
-      if (vec2Equal(pending.xy, xy)) return pending.promise;
-      await pending.promise;
-    }
+  const queue: PickRequest[] = [];
+  let pending: PickRequest | undefined;
+
+  const pick = (xy: Vec2) => {
+    const existing = queue.find(_ => vec2Equal(_.xy, xy));
+    if (existing) return existing.promise;
     const { promise, resolve, reject } = Promise.withResolvers<PickResult>();
-    pending = { xy, state: "queued", promise, resolve, reject };
+    queue.push({ xy, promise, resolve, reject });
     return promise;
   };
 
@@ -96,27 +99,33 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     encoder: GPUCommandEncoder,
     render: (_: GPURenderPassEncoder) => void,
   ) => {
-    if (pending?.state !== "queued") return;
-    const [x, y] = pending.xy;
-    const [width, height] = pixelSize();
-    const { width: cssWidth, height: cssHeight } =
-      element.getBoundingClientRect();
-    if (cssWidth === 0 || cssHeight === 0) return;
+    if (queue.length === 0 || available.size === 0) return;
+
+    const [width, height] = size();
+    if (width === 0 || height === 0) return;
+
+    const request = queue.shift();
+    if (!request) return;
+
+    const { xy } = request;
+    const [x, y] = xy;
+    const [pixelWidth, pixelHeight] = pixelSize();
     const ox = Math.min(
-      Math.max(0, Math.floor((x / cssWidth) * width)),
-      width - 1,
+      Math.max(0, Math.floor((x / width) * pixelWidth)),
+      pixelWidth - 1,
     );
     const oy = Math.min(
-      Math.max(0, Math.floor((y / cssHeight) * height)),
-      height - 1,
+      Math.max(0, Math.floor((y / height) * pixelHeight)),
+      pixelHeight - 1,
     );
     viewportData.set([
-      ((ox + 0.5) / width) * 2 - 1,
-      1 - ((oy + 0.5) / height) * 2,
-      width,
-      height,
+      ((ox + 0.5) / pixelWidth) * 2 - 1,
+      1 - ((oy + 0.5) / pixelHeight) * 2,
+      pixelWidth,
+      pixelHeight,
     ]);
     device.queue.writeBuffer(viewportBuffer, 0, viewportData);
+
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
@@ -147,61 +156,64 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     render(pass);
     pass.end();
 
-    encoder.copyTextureToBuffer(
-      { texture: xyTexture },
-      { buffer: readBuffer, offset: xyReadOffset, bytesPerRow: readStride },
-      [1, 1, 1],
-    );
-    encoder.copyTextureToBuffer(
-      { texture: zTexture },
-      { buffer: readBuffer, offset: zReadOffset, bytesPerRow: readStride },
-      [1, 1, 1],
-    );
-    encoder.copyTextureToBuffer(
-      { texture: idTexture },
-      { buffer: readBuffer, offset: idReadOffset, bytesPerRow: readStride },
-      [1, 1, 1],
-    );
-    pending.state = "encoded";
+    pending = request;
   };
 
   const read = async () => {
-    await readBuffer.mapAsync(GPUMapMode.READ);
+    if (!pending) return;
+    const [buffer] = available;
+    if (!buffer) return;
+    const { resolve, reject } = pending;
+    pending = undefined;
+    available.delete(buffer);
 
-    const [x = 0, y = 0] = new Uint32Array(
-      readBuffer.getMappedRange(xyReadOffset, 8),
-    );
-    const [z = 0] = new Float32Array(readBuffer.getMappedRange(zReadOffset, 4));
-    const [id = 0xffffffff] = new Uint32Array(
-      readBuffer.getMappedRange(idReadOffset, 4),
-    );
-
-    const [lon, lat] = lonLatFromMercator(x, y);
-
-    readBuffer.unmap();
-
-    const position: Vec3 = [lon, lat, z];
-
-    return { position, id };
-  };
-
-  const update = async () => {
-    if (pending?.state !== "encoded") return;
-    const current = pending;
-    current.state = "reading";
     try {
-      current.resolve(await read());
+      const encoder = device.createCommandEncoder();
+      encoder.copyTextureToBuffer(
+        { texture: xyTexture },
+        { buffer, offset: xyReadOffset, bytesPerRow: readStride },
+        [1, 1, 1],
+      );
+      encoder.copyTextureToBuffer(
+        { texture: zTexture },
+        { buffer, offset: zReadOffset, bytesPerRow: readStride },
+        [1, 1, 1],
+      );
+      encoder.copyTextureToBuffer(
+        { texture: idTexture },
+        { buffer, offset: idReadOffset, bytesPerRow: readStride },
+        [1, 1, 1],
+      );
+      device.queue.submit([encoder.finish()]);
+
+      await buffer.mapAsync(GPUMapMode.READ);
+      try {
+        const [x = 0, y = 0] = new Uint32Array(
+          buffer.getMappedRange(xyReadOffset, 8),
+        );
+        const [z = 0] = new Float32Array(buffer.getMappedRange(zReadOffset, 4));
+        const [id = 0xffffffff] = new Uint32Array(
+          buffer.getMappedRange(idReadOffset, 4),
+        );
+        const [lon, lat] = lonLatFromMercator(x, y);
+        resolve({ position: [lon, lat, z], id });
+      } finally {
+        buffer.unmap();
+      }
     } catch (error) {
-      current.reject(error);
+      reject(error);
     } finally {
-      pending = undefined;
+      available.add(buffer);
     }
   };
 
-  const postFrame = () => void update();
+  const idle = () => queue.length === 0 && available.size > 0;
+
+  const postFrame = () => void read();
 
   return {
     pick,
+    idle,
     encode,
     postFrame,
   };

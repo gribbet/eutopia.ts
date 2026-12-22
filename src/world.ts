@@ -93,7 +93,8 @@ export const createWorld = ({
 
     const root = createLayer(context, container({ layers }));
 
-    const { isDragging } = createMouse({ element, pick, pickRegistry, view });
+    const mouse = createMouse({ element, pick, pickRegistry, view });
+    const { isDragging } = mouse;
 
     const renderPass = (pass: GPURenderPassEncoder) => {
       pass.setBindGroup(0, bindGroup);
@@ -120,6 +121,7 @@ export const createWorld = ({
 
       renderer.render(encoder, renderPass);
 
+      if (picker.idle()) mouse.update();
       picker.encode(encoder, pickPass);
 
       device.queue.submit([encoder.finish()]);
