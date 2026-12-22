@@ -40,7 +40,7 @@ fn vertex(input: VertexIn) -> VertexOut {
     let offset = vec2<u32>(round(uv * tile_size));
     let xy = tile_xy + offset;
     let alt = morphed_elevation(tile, index, uv, xy, tile_size);
-    let skirt = select(0.0, -0.1 * tile_size * CIRCUMFERENCE / ONE, input.uvw.z > 0);
+    let skirt = select(0.0, skirt_offset(Position(xy.x, xy.y, alt), tile_size), input.uvw.z > 0);
     let world = Position(xy.x, xy.y, alt + skirt);
     let local = transform(world, view.center, view.projection);
     output.position = clip_position(view.projection * vec4<f32>(local, 1.0));
@@ -120,4 +120,12 @@ fn morphed_elevation(
     let alt_a = sample_elevation(elevation_textures, tile, uv - step, index);
     let alt_b = sample_elevation(elevation_textures, tile, uv + step, index);
     return mix(alt, 0.5 * (alt_a + alt_b), morph);
+}
+
+fn skirt_offset(surface_position: Position, tile_size: f32) -> f32 {
+    let surface = transform(surface_position, view.center, view.projection);
+    let rows = transpose(view.projection);
+    let camera = -rows[3].xyz * rows[3].w;
+    let up = surface + vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
+    return select(0.0, -0.1 * tile_size * CIRCUMFERENCE / ONE, dot(camera - surface, up) > 0.0);
 }
