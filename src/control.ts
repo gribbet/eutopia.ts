@@ -129,7 +129,7 @@ export const createControl = ({
   element.addEventListener("pointerup", onPointerUp, { signal });
   element.addEventListener("pointercancel", onPointerUp, { signal });
   element.addEventListener("wheel", onWheel, { passive: false, signal });
-  ["gesturestart", "gesturechange", "contextmenu"].forEach(_ =>
+  ["gesturestart", "gesturechange"].forEach(_ =>
     element.addEventListener(_, preventDefault, { passive: false, signal }),
   );
 
@@ -146,8 +146,8 @@ const recenterAt = (current: View, position: Vec3): View => {
   const fieldScale =
     Math.tan(Math.PI / 8) / Math.tan(degreesToRadians(fieldOfView) / 2);
   const zCam =
-    z * Math.cos(pitch) -
-    (x * Math.sin(yaw) + y * Math.cos(yaw)) * Math.sin(pitch);
+    z * Math.cos(pitch) +
+    (y * Math.cos(yaw) - x * Math.sin(yaw)) * Math.sin(pitch);
 
   return {
     ...current,
