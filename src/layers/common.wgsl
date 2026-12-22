@@ -1,7 +1,7 @@
 const PI = radians(180.);
 const ONE = 2147483648.0;
 const MAX_COORD = 0x7fffffffu;
-const RADIUS = 6371000.0;
+const RADIUS = 6378137.0;
 const CIRCUMFERENCE = 2.0 * PI * RADIUS;
 
 struct Position {
