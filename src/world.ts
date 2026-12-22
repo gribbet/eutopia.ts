@@ -68,6 +68,7 @@ export const createWorld = ({
     const projection = mat4.identity();
     effect(() => {
       const [width, height] = size();
+      if (width === 0 || height === 0) return;
       const { center, distance, orientation, fieldOfView } = resolve(view);
       const [yaw, pitch, roll] = orientation;
 
