@@ -11,12 +11,14 @@ export type CommonLayerProps = {
   depthWrite?: boolean;
   polygonOffset?: number;
   overdraw?: boolean;
+  cullMode?: GPUCullMode;
 };
 
 export const createLayerRenderer = ({
   context,
   shader,
   topology = "triangle-list",
+  cullMode,
   bindGroupLayout,
   buffers,
   constants,
@@ -84,7 +86,7 @@ export const createLayerRenderer = ({
     $(() => ({
       layout: pipelineLayout,
       vertex: { module, entryPoint: "vertex", buffers, constants },
-      primitive: { topology },
+      primitive: { topology, cullMode: resolve(cullMode) ?? "back" },
       depthStencil: depthStencil(),
       fragment: {
         module,
@@ -109,7 +111,7 @@ export const createLayerRenderer = ({
     $(() => ({
       layout: pipelineLayout,
       vertex: { module, entryPoint: "vertex", buffers, constants },
-      primitive: { topology },
+      primitive: { topology, cullMode: resolve(cullMode) ?? "back" },
       depthStencil: pickDepthStencil(),
       fragment: {
         module,

@@ -135,6 +135,7 @@ export const line = createLayerType<LineProps>(
       context,
       bindGroupLayout,
       shader,
+      cullMode: "none",
       ...commonProps,
       bindGroup,
       draw: pass => {

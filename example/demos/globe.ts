@@ -226,6 +226,7 @@ export const createGlobeDemo = (time: Signal<Date>): Demo => {
       vertices: auroraVertices,
       indices: auroraIndices,
       depthWrite: false,
+      cullMode: "none",
     }),
   ];
 
