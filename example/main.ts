@@ -27,7 +27,7 @@ export const createApp = () =>
     const element = document.createElement("canvas");
     document.body.appendChild(element);
 
-    const time = $(() => new Date(performance.timeOrigin + now() * 10000));
+    const time = $(() => new Date(performance.timeOrigin + now() * 1000));
 
     const globe = createGlobeDemo(time);
     const terrain = createTerrainDemo();
