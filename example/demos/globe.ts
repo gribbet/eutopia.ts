@@ -190,30 +190,25 @@ export const createGlobeDemo = (time: Signal<Date>): Demo => {
     const start = i * 2;
     return [start, start + 1, start + 2, start + 1, start + 3, start + 2];
   }).flat();
-  const auroraVertices = $(() => {
-    const phase = time().getTime() * 0.00000004;
-    return Array.from({ length: auroraSegments + 1 }, (_, i) => {
-      const t = i / auroraSegments;
-      const longitude = -165 + t * 330;
-      const wave =
-        Math.sin(t * Math.PI * 2 + phase) * 8 +
-        Math.sin(t * Math.PI * 6 - phase * 1.3) * 3;
-      const centerLatitude = 65 + wave;
-      const width = 3 + Math.sin(t * Math.PI) * 5;
-      const opacity = Math.sin(t * Math.PI) * 0.55;
-      const altitude = 280000 + Math.sin(t * Math.PI * 4 + phase) * 40000;
-      return [
-        {
-          position: [longitude, centerLatitude - width, altitude] as Vec3,
-          color: [0.15, 0.85, 1.0, opacity * 0.35] as Vec4,
-        },
-        {
-          position: [longitude, centerLatitude + width, altitude] as Vec3,
-          color: [0.7, 0.3, 1.0, opacity] as Vec4,
-        },
-      ];
-    }).flat();
-  });
+  const auroraVertices = Array.from({ length: auroraSegments + 1 }, (_, i) => {
+    const t = i / auroraSegments;
+    const longitude = -165 + t * 330;
+    const wave = Math.sin(t * Math.PI * 2) * 8 + Math.sin(t * Math.PI * 6) * 3;
+    const centerLatitude = 65 + wave;
+    const width = 3 + Math.sin(t * Math.PI) * 5;
+    const opacity = Math.sin(t * Math.PI) * 0.55;
+    const altitude = 280000 + Math.sin(t * Math.PI * 4) * 40000;
+    return [
+      {
+        position: [longitude, centerLatitude - width, altitude] as Vec3,
+        color: [0.15, 0.85, 1.0, opacity * 0.35] as Vec4,
+      },
+      {
+        position: [longitude, centerLatitude + width, altitude] as Vec3,
+        color: [0.7, 0.3, 1.0, opacity] as Vec4,
+      },
+    ];
+  }).flat();
 
   const layers = [
     text({ entries: textEntries, polygonOffset: -1000 }),
