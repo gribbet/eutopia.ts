@@ -263,17 +263,18 @@ export const yawPitchRollToQuat = ([yaw, pitch, roll]: Vec3): Vec4 => {
 
 // Given a screen pixel (px, py), intersect the camera ray with the horizontal
 // plane at the given altitude (meters) and return the world position.
-// Returns null if the ray is parallel to or pointing away from the plane.
+// Returns undefined if the ray is parallel to or pointing away from the plane.
 export const pickFlat = (
   px: number,
   py: number,
   altitude: number,
   view: View,
   size: readonly [number, number],
-): Vec3 | null => {
+): Vec3 | undefined => {
   const { center, distance, orientation, fieldOfView } = view;
   const [yaw, pitch, roll] = orientation;
   const [width, height] = size;
+  if (width === 0 || height === 0) return undefined;
   const [, , centerAlt] = center;
 
   const fov = degreesToRadians(fieldOfView);
@@ -319,9 +320,9 @@ export const pickFlat = (
   const rdy = sinYaw * r2x + cosYaw * r2y;
   const rdz = r2z;
 
-  if (Math.abs(rdz) < 1e-10) return null;
+  if (Math.abs(rdz) < 1e-10) return undefined;
   const t = (altitude - centerAlt - camZ) / rdz;
-  if (t < 0) return null;
+  if (t < 0) return undefined;
 
   return move(center, [camX + t * rdx, camY + t * rdy, altitude - centerAlt]);
 };
