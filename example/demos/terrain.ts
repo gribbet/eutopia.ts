@@ -65,8 +65,8 @@ export const createTerrainDemo = (): Demo => {
     name: "Terrain",
     view: {
       center: [-110.775, 43.746, 2900],
-      distance: 11500,
-      orientation: [1.15, -1.05, 0],
+      distance: 9500,
+      orientation: [1.5, -1.25, 0],
       fieldOfView: 45,
     },
     layers,
