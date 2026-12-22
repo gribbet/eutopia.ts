@@ -16,6 +16,7 @@ struct VertexOut {
     @location(0) ray: vec3<f32>,
     @location(1) @interpolate(flat) camera: vec3<f32>,
     @location(2) @interpolate(flat) sun: vec3<f32>,
+    @location(3) celestial_ray: vec3<f32>,
 };
 
 fn sky_tangent(radial: vec3<f32>) -> vec3<f32> {
@@ -149,21 +150,91 @@ fn compute(@builtin(global_invocation_id) id: vec3<u32>) {
     textureStore(sky_output, id.xy, scatter(camera, normalize(ray), normalize(local_sun())));
 }
 
+fn hash3(v_in: vec3<u32>) -> vec3<u32> {
+    var v = v_in * 1664525u + 1013904223u;
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    v ^= v >> vec3<u32>(16u);
+    v.x += v.y * v.z;
+    v.y += v.z * v.x;
+    v.z += v.x * v.y;
+    return v ^ (v >> vec3<u32>(16u));
+}
+
+fn star_layer(
+    face: u32,
+    st: vec2<f32>,
+    pixel_angle: f32,
+    grid_size: f32,
+    seed: u32,
+    density: f32,
+    brightness: f32,
+) -> vec3<f32> {
+    let cell_angle = (PI * 0.5) / grid_size;
+    let alias_fade = smoothstep(cell_angle * 0.22, cell_angle * 0.08, pixel_angle);
+    if alias_fade <= 0.001 { return vec3<f32>(0); }
+
+    let g = st * grid_size;
+    let cell = vec2<u32>(floor(g));
+    let h = hash3(vec3<u32>(cell.x, cell.y, face + seed));
+    let presence = f32(h.y) / 4294967296.0;
+    if presence >= density { return vec3<f32>(0); }
+
+    let jitter = vec2<f32>(f32(h.x & 0xffffu), f32(h.x >> 16u)) / 65536.0;
+    let d = fract(g) - (0.22 + jitter * 0.56);
+    let d2 = dot(d, d);
+    if d2 >= 0.0484 { return vec3<f32>(0); }
+
+    let cells_per_pixel = pixel_angle / cell_angle;
+    let px2 = d2 / (cells_per_pixel * cells_per_pixel);
+    let mag = 1.0 - presence / density;
+    let radius = mix(0.65, 1.35, mag * mag);
+    let window = 1.0 - smoothstep(0.0121, 0.0484, d2);
+    let intensity = exp(-px2 / (radius * radius)) * pow(mag, 3.2) * brightness * alias_fade * window;
+    let tint = mix(vec3<f32>(0.76, 0.88, 1.0), vec3<f32>(1.0, 0.86, 0.70), f32(h.z) / 4294967296.0);
+    return tint * intensity;
+}
+
+fn stars(dir: vec3<f32>, pixel_angle: f32) -> vec3<f32> {
+    let a = abs(dir);
+    var face = 0u;
+    var uv = vec2<f32>(0.0);
+    if a.x >= a.y && a.x >= a.z {
+        face = select(1u, 0u, dir.x >= 0.0);
+        uv = vec2<f32>(dir.y, dir.z) / a.x;
+    } else if a.y >= a.z {
+        face = select(3u, 2u, dir.y >= 0.0);
+        uv = vec2<f32>(dir.x, dir.z) / a.y;
+    } else {
+        face = select(5u, 4u, dir.z >= 0.0);
+        uv = vec2<f32>(dir.x, dir.y) / a.z;
+    }
+    let st = atan(uv) * (2.0 / PI) + 0.5;
+    return star_layer(face, st, pixel_angle, 59.0, 0u, 0.24, 1.35)
+        + star_layer(face, st, pixel_angle, 137.0, 6u, 0.26, 0.42);
+}
+
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> VertexOut {
     let corners = array<vec2<f32>, 3>(vec2<f32>(-1, -1), vec2<f32>(3, -1), vec2<f32>(-1, 3));
     let ndc = corners[index];
+    let ray = fullscreen_ray(ndc);
     var output: VertexOut;
     output.position = vec4<f32>(ndc, 0.999999, 1);
-    output.ray = fullscreen_ray(ndc);
+    output.ray = ray;
     output.camera = camera_position();
     output.sun = normalize(local_sun());
+    output.celestial_ray = local_to_celestial(ray);
     return output;
 }
 
 @fragment
 fn render(input: VertexOut) -> RenderOutput {
     let ray = normalize(input.ray);
+    let celestial = normalize(input.celestial_ray);
+    let pixel_angle = max(max(length(dpdx(celestial)), length(dpdy(celestial))), 0.0001);
+
     let ground = sphere_interval(input.camera, ray, RADIUS);
     let along = dot(input.camera, ray);
     let perpendicular = input.camera - ray * along;
@@ -188,7 +259,15 @@ fn render(input: VertexOut) -> RenderOutput {
     let inner_halo = exp(-sun_angle / (0.7 * PI / 180.0));
     let outer_halo = exp(-sun_angle / (2.0 * PI / 180.0));
     let sun_color = vec3<f32>(2.0, 1.85, 1.55) * disk * limb + vec3<f32>(0.13, 0.075, 0.035) * inner_halo + vec3<f32>(0.025, 0.035, 0.06) * outer_halo;
-    let output = sky_render_output(vec4<f32>((sky.rgb + sun_color) * ground_fade, sky.a * ground_fade));
+
+    let sky_luminance = dot(sky.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let star_visibility = pow(max(1.0 - sky.a, 0.0), 2.0) * smoothstep(0.25, 0.01, sky_luminance) * (1.0 - disk);
+    var star_color = vec3<f32>(0);
+    if star_visibility > 0.001 && ground_fade > 0.001 {
+        star_color = stars(celestial, pixel_angle) * star_visibility;
+    }
+
+    let output = sky_render_output(vec4<f32>((sky.rgb + sun_color + star_color) * ground_fade, sky.a * ground_fade));
     if output.color.a <= 0.0001 { discard; }
     return output;
 }

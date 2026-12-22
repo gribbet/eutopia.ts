@@ -18,6 +18,19 @@ fn local_sun() -> vec3<f32> {
     );
 }
 
+fn local_to_celestial(ray: vec3<f32>) -> vec3<f32> {
+    let lst = (f32(view.center.x) / ONE - 0.5) * 2.0 * PI + sun_ecef.w;
+    let lat = atan(sinh((f32(view.center.y) / ONE - 0.5) * -2.0 * PI));
+    let cos_lst = cos(lst);
+    let sin_lst = sin(lst);
+    let cos_lat = cos(lat);
+    let sin_lat = sin(lat);
+    let east = vec3<f32>(-sin_lst, cos_lst, 0.0);
+    let north = vec3<f32>(-sin_lat * cos_lst, -sin_lat * sin_lst, cos_lat);
+    let up = vec3<f32>(cos_lat * cos_lst, cos_lat * sin_lst, sin_lat);
+    return east * ray.x + north * ray.y + up * ray.z;
+}
+
 fn sphere_interval(origin: vec3<f32>, ray: vec3<f32>, radius: f32) -> vec2<f32> {
     let along = dot(origin, ray);
     let perpendicular = origin - ray * along;

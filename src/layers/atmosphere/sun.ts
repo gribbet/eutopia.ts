@@ -28,6 +28,6 @@ export const atmosphereSun = (
   out[0] = x * Math.cos(sidereal) + y * Math.sin(sidereal);
   out[1] = -x * Math.sin(sidereal) + y * Math.cos(sidereal);
   out[2] = z;
-  out[3] = 0;
+  out[3] = sidereal;
   return out;
 };
