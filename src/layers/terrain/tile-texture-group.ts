@@ -83,7 +83,7 @@ export const createTileTextureGroup = ({
       })
       .filter(_ => !!_);
     textureGroup.ensure(
-      descendants(downsampled)
+      ancestors(downsampled)
         .toSorted(([, , az], [, , bz]) => az - bz)
         .map(xyz => toKey(xyz).toString()),
     );
@@ -98,7 +98,7 @@ const downsample = ([x, y, z]: Vec3, downsample: number): Vec3 | undefined => {
   return [Math.floor(x / k), Math.floor(y / k), z - downsample];
 };
 
-const descendants = (tiles: readonly Vec3[]): Vec3[] => {
+const ancestors = (tiles: readonly Vec3[]): Vec3[] => {
   const result = new Map<number, Vec3>();
   for (const tile of tiles) {
     let current: Vec3 | undefined = tile;
