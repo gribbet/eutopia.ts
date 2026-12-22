@@ -6,7 +6,7 @@ import { createPickRegistry } from "./pick-registry";
 import { createStencilRegistry } from "./stencil-registry";
 import { createTextureLoader } from "./texture-loader";
 
-export type Context = Awaited<ReturnType<typeof createContext>>;
+export type Context = ReturnType<typeof createContext>;
 
 export const createContext = (
   element: HTMLCanvasElement,
