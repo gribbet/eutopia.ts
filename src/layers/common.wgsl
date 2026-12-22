@@ -3,7 +3,6 @@ const ONE = 2147483648.0;
 const MAX_COORD = 0x7fffffffu;
 const RADIUS = 6371000.0;
 const CIRCUMFERENCE = 2.0 * PI * RADIUS;
-const SPHERICAL_DISTANCE = 10000.0;
 
 struct Position {
     x: u32, // Mercator [0, 2^31)
@@ -33,102 +32,61 @@ fn clip_position(clip: vec4<f32>) -> vec4<f32> {
     );
 }
 
-fn transform_flat(position: Position, center: Position) -> vec3<f32> {
-    let di = bitcast<vec2<i32>>(vec2<u32>(position.x, position.y) - vec2<u32>(center.x, center.y));
-    let d = vec2<f32>(di) / ONE;
-    let lat = atan(sinh((f32(center.y) / ONE - 0.5) * (-2.0 * PI)));
-    let cos_lat = cos(lat);
-    let xy = d * CIRCUMFERENCE * cos_lat * vec2<f32>(1.0, -1.0);
-    let alt = position.z - center.z;
-    let drop = dot(xy, xy) / (2.0 * RADIUS);
-    return vec3<f32>(xy.x, xy.y, alt - drop);
-}
-
-
-fn transform_spherical(position: Position, center: Position) -> vec3<f32> {
-    let di = bitcast<vec2<i32>>(vec2<u32>(position.x, position.y) - vec2<u32>(center.x, center.y));
-    let d_lon = f32(di.x) / ONE * (2.0 * PI);
-
-    var lat = atan(sinh((vec2<f32>(f32(position.y), f32(center.y)) / ONE - 0.5) * (-2.0 * PI)));
-    lat = select(lat, vec2<f32>(PI / 2.0, lat.y), position.y == 0);
-    lat = select(lat, vec2<f32>(-PI / 2.0, lat.y), position.y == 1u << 31);
-
-    let cos_lat = cos(lat);
-    let sin_lat = sin(lat);
-
-    let r = RADIUS + position.z;
-    let cos_d_lon = cos(d_lon);
-
-    let x = r * cos_lat.x * sin(d_lon);
-    let y = r * (cos_lat.y * sin_lat.x - sin_lat.y * cos_lat.x * cos_d_lon);
-    let z = r * (sin_lat.y * sin_lat.x + cos_lat.y * cos_lat.x * cos_d_lon) - RADIUS - center.z;
-
-    return vec3<f32>(x, y, z);
-}
-
 fn transform(position: Position, center: Position, projection: mat4x4<f32>) -> vec3<f32> {
-    if view.distance >= SPHERICAL_DISTANCE {
-        return transform_spherical(position, center);
-    }
-    return transform_flat(position, center);
-}
+    let di = bitcast<vec2<i32>>(vec2<u32>(position.x, position.y) - vec2<u32>(center.x, center.y));
+    let d = vec2<f32>(di) / ONE * vec2<f32>(2.0 * PI, -2.0 * PI);
 
-fn position_from_flat_local(local: vec3<f32>, center: Position) -> Position {
-    let lat = atan(sinh((f32(center.y) / ONE - 0.5) * (-2.0 * PI)));
-    let cos_lat = max(1e-6, cos(lat));
+    let m0 = mercator_rad(center.y);
+    let lat0 = atan(sinh(m0));
+    var d_lat = 2.0 * atan_accurate(sinh_accurate(d.y * 0.5) / cosh(m0 + d.y * 0.5));
+    d_lat = select(d_lat, PI * 0.5 - lat0, position.y == 0u);
+    d_lat = select(d_lat, -PI * 0.5 - lat0, position.y == (1u << 31u));
 
-    let mercator_delta = local.xy / (CIRCUMFERENCE * cos_lat * vec2<f32>(1.0, -1.0));
-    let delta_i = vec2<i32>(round(mercator_delta * ONE));
-    let x = (center.x + bitcast<u32>(delta_i.x)) & MAX_COORD;
-    let y_raw = center.y + bitcast<u32>(delta_i.y);
-    let y = select(
-        min(y_raw, MAX_COORD),
-        select(y_raw, 0u, y_raw > MAX_COORD),
-        delta_i.y < 0,
+    let hlat = d_lat * 0.5;
+    let hlon = d.x * 0.5;
+    let sin_hlat = sin_accurate(hlat);
+    let sin_hlon = sin_accurate(hlon);
+    let cos_lat1 = cos(lat0 + d_lat);
+    let haversine_lon = 2.0 * cos_lat1 * sin_hlon * sin_hlon;
+    let r = RADIUS + position.z;
+
+    return vec3<f32>(
+        r * cos_lat1 * (2.0 * sin_hlon * cos(hlon)),
+        r * (2.0 * sin_hlat * cos(hlat) + sin(lat0) * haversine_lon),
+        (position.z - center.z) - r * (2.0 * sin_hlat * sin_hlat + cos(lat0) * haversine_lon),
     );
-
-    let drop = dot(local.xy, local.xy) / (2.0 * RADIUS);
-    let z = local.z + center.z + drop;
-
-    return Position(x, y, z);
-}
-
-fn position_from_spherical_local(local: vec3<f32>, center: Position) -> Position {
-    var center_lat = atan(sinh((f32(center.y) / ONE - 0.5) * (-2.0 * PI)));
-    center_lat = select(center_lat, PI / 2.0, center.y == 0u);
-    center_lat = select(center_lat, -PI / 2.0, center.y == 1u << 31);
-
-    let sin_center_lat = sin(center_lat);
-    let cos_center_lat = cos(center_lat);
-    let radial = vec3<f32>(local.x, local.y, local.z + RADIUS + center.z);
-    let radius = length(radial);
-    let sin_lat = clamp(
-        (sin_center_lat * radial.z + cos_center_lat * radial.y) / max(radius, 1e-6),
-        -1.0,
-        1.0,
-    );
-    let lat = asin(sin_lat);
-    let d_lon = atan2(
-        radial.x,
-        cos_center_lat * radial.z - sin_center_lat * radial.y,
-    );
-
-    let delta_x = i32(round(d_lon / (2.0 * PI) * ONE));
-    let x = (center.x + bitcast<u32>(delta_x)) & MAX_COORD;
-    let mercator_y = (0.5 - log(tan(PI / 4.0 + lat / 2.0)) / (2.0 * PI)) * ONE;
-    let y = min(u32(round(clamp(mercator_y, 0.0, ONE))), MAX_COORD);
-
-    return Position(x, y, radius - RADIUS);
 }
 
 fn position_from_local(local: vec3<f32>, center: Position) -> Position {
-    if view.distance >= SPHERICAL_DISTANCE {
-        return position_from_spherical_local(local, center);
-    }
-    return position_from_flat_local(local, center);
+    let lat0 = atan(sinh(mercator_rad(center.y)));
+    let sin_lat0 = sin(lat0);
+    let cos_lat0 = cos(lat0);
+
+    let r0 = RADIUS + center.z;
+    let rz = r0 + local.z;
+    let radius = length(vec3<f32>(local.x, local.y, rz));
+
+    let u = cos_lat0 * rz - sin_lat0 * local.y;
+    let horiz = length(vec2<f32>(local.x, u));
+    let sin_lat_r = sin_lat0 * rz + cos_lat0 * local.y;
+    let sin_d_lat_r = select(
+        sin_lat_r * cos_lat0 - horiz * sin_lat0,
+        local.y - sin_lat0 * local.x * local.x / max(horiz + u, 1e-6),
+        u >= 0.0,
+    );
+    let d_lat = atan2(sin_d_lat_r, sin_lat_r * sin_lat0 + horiz * cos_lat0);
+
+    let delta_x = i32(round(atan2(local.x, u) / (2.0 * PI) * ONE));
+    let x = (center.x + bitcast<u32>(delta_x)) & MAX_COORD;
+
+    let v = clamp(sin_accurate(d_lat * 0.5) / max(cos(lat0 + d_lat * 0.5), 1e-6), -0.9999999, 0.9999999);
+    let delta_y = i32(round(-atanh_accurate(v) / PI * ONE));
+    let y_raw = center.y + bitcast<u32>(delta_y);
+    let y = select(min(y_raw, MAX_COORD), select(y_raw, 0u, y_raw > MAX_COORD), delta_y < 0);
+
+    let alt = center.z + (dot(local.xy, local.xy) + local.z * (2.0 * r0 + local.z)) / max(radius + r0, 1e-6);
+    return Position(x, y, alt);
 }
-
-
 
 struct Tile {
     tile: vec3<u32>,
@@ -187,4 +145,29 @@ fn pack_pick(local: vec3<f32>, id: u32) -> PickOutput {
 fn pick_output(local: vec3<f32>, id: u32) -> PickOutput {
     if id == 0u { discard; }
     return pack_pick(local, id);
+}
+
+fn mercator_rad(y: u32) -> f32 {
+    return (0.5 - f32(y) / ONE) * (2.0 * PI);
+}
+
+// Small-angle Taylor fallbacks avoid GPU transcendental quantization near zero.
+fn sin_accurate(x: f32) -> f32 {
+    if abs(x) < 0.01 { return x * (1.0 - x * x / 6.0); }
+    return sin(x);
+}
+
+fn atan_accurate(x: f32) -> f32 {
+    if abs(x) < 0.01 { return x * (1.0 - x * x / 3.0); }
+    return atan(x);
+}
+
+fn sinh_accurate(x: f32) -> f32 {
+    if abs(x) < 0.01 { return x * (1.0 + x * x / 6.0); }
+    return sinh(x);
+}
+
+fn atanh_accurate(x: f32) -> f32 {
+    if abs(x) < 0.01 { return x * (1.0 + x * x / 3.0); }
+    return atanh(x);
 }

@@ -20,7 +20,6 @@ fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
     let lid = local_id.x;
     let subdivide_pixel_threshold = tile_split_threshold(imagery_textures);
     let pixel_scale = max(round(view.screen_size * min(device_pixel_ratio, 2.0)), vec2<f32>(1.0)) * 0.5;
-    let spherical = view.distance >= SPHERICAL_DISTANCE;
     let sphere_offset = vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
     let rows = transpose(view.projection);
     let planes = frustum_planes(rows);
@@ -60,7 +59,7 @@ fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
             let l4 = tile_local(vec3<u32>(x + 1u, y + 1u, z));
 
             if !inside {
-                if spherical && z < 6u {
+                if z < 6u {
                     let center = tile_local(vec3<u32>(2u * x + 1u, 2u * y + 1u, z + 1u));
                     let radius = max(
                         max(length(l1 - center), length(l2 - center)),

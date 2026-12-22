@@ -30,14 +30,6 @@ fn rotate_quat(v: vec3<f32>, q: vec4<f32>) -> vec3<f32> {
 }
 
 fn compute_local_basis(position: Position, center: Position) -> mat3x3<f32> {
-    if view.distance < SPHERICAL_DISTANCE {
-        // X→North, Y→West (−East), Z→Up
-        return mat3x3<f32>(
-            vec3<f32>(0.0, 1.0, 0.0),
-            vec3<f32>(-1.0, 0.0, 0.0),
-            vec3<f32>(0.0, 0.0, 1.0),
-        );
-    }
     let di = bitcast<vec2<i32>>(vec2<u32>(position.x, position.y) - vec2<u32>(center.x, center.y));
     let d_lon = f32(di.x) / ONE * (2.0 * PI);
 
