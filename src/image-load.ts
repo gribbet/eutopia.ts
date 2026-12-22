@@ -36,8 +36,9 @@ export const loadImage = async (
     worker.postMessage(["cancel", id] satisfies WorkerRequest);
     reject(abortError(signal));
   };
+  const url = new URL(source, location.href).href;
   signal?.addEventListener("abort", onAbort, { once: true });
-  worker.postMessage(["load", id, source] satisfies WorkerRequest);
+  worker.postMessage(["load", id, url] satisfies WorkerRequest);
 
   try {
     return await promise;
@@ -54,11 +55,13 @@ const abortError = (signal?: AbortSignal) =>
 let worker: Worker | undefined;
 const getWorker = () => {
   if (worker) return worker;
-  worker = new Worker(
-    URL.createObjectURL(
-      new Blob([`(${workerMain.toString()})()`], { type: "text/javascript" }),
-    ),
+  const url = URL.createObjectURL(
+    new Blob([`(${workerMain.toString()})()`], { type: "text/javascript" }),
   );
+  worker = new Worker(url);
+  worker.addEventListener("message", () => URL.revokeObjectURL(url), {
+    once: true,
+  });
   worker.addEventListener(
     "message",
     ({ data: { id, image } }: MessageEvent<WorkerResponse>) => {
