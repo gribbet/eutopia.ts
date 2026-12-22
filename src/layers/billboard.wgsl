@@ -33,7 +33,7 @@ fn vertex(
 ) -> Vertex {
     let billboard = billboards[instance_index];
 
-    let local = transform(billboard.position, view.center, view.projection);
+    let local = transform(billboard.position, view.center);
 
     let corners = array(
         vec2(-1.0, 1.0),

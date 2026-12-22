@@ -205,7 +205,7 @@ fn tile_elevation(tile: vec3<u32>) -> f32 {
 fn tile_local(tile: vec3<u32>) -> vec3<f32> {
     let shift = 31u - tile.z;
     let position = Position(tile.x << shift, tile.y << shift, tile_elevation(tile));
-    return transform(position, view.center, view.projection);
+    return transform(position, view.center);
 }
 
 fn screen(v: vec4<f32>) -> vec2<f32> {

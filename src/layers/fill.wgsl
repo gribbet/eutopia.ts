@@ -22,7 +22,7 @@ struct VertexOut {
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> VertexOut {
     let v = vertices[index];
-    let local = transform(v.position, view.center, view.projection);
+    let local = transform(v.position, view.center);
     var out: VertexOut;
     out.position = clip_position(view.projection * vec4(local, 1.0));
     out.color = v.color;

@@ -88,17 +88,17 @@ fn compute_corners(idx: u32) -> Corners {
     let is_first = (v.flags & 1u) != 0u;
     let is_last = (v.flags & 2u) != 0u;
 
-    let local_curr = transform(v.position, view.center, view.projection);
+    let local_curr = transform(v.position, view.center);
     let clip_curr = view.projection * vec4(local_curr, 1.0);
 
     var incoming = vec2<f32>(0.0);
     if !is_first {
-        let local_prev = transform(vertices[idx - 1u].position, view.center, view.projection);
+        let local_prev = transform(vertices[idx - 1u].position, view.center);
         incoming = screen_direction(clip_curr, local_curr - local_prev);
     }
     var outgoing = vec2<f32>(0.0);
     if !is_last {
-        let local_next = transform(vertices[idx + 1u].position, view.center, view.projection);
+        let local_next = transform(vertices[idx + 1u].position, view.center);
         outgoing = screen_direction(clip_curr, local_next - local_curr);
     }
 

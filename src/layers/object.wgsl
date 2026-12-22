@@ -76,7 +76,7 @@ fn vertex(
 ) -> Vertex {
     let instance = instances[instance_index];
 
-    let origin = transform(instance.position, view.center, view.projection);
+    let origin = transform(instance.position, view.center);
     let pixels_per_unit = compute_pixels_per_unit(origin);
     let s = compute_scale(instance, pixels_per_unit);
 
