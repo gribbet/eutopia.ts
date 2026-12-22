@@ -31,6 +31,7 @@ export const createMouse = ({
   const { signal } = abortController;
 
   let gesture: Gesture | undefined;
+  let gestureScope = {};
   let pendingMove: Vec2 | undefined;
   let moveScope = {};
 
@@ -58,12 +59,11 @@ export const createMouse = ({
     y,
   });
 
-  const drag = (gesture: Gesture, picked: PickEvent) => {
-    const { targetId, draggable, flatAltitude } = gesture;
-    if (!draggable) return;
-    if (!gesture.dragging) {
-      if (!hasMoved(gesture, picked)) return;
-      gesture.dragging = true;
+  const drag = (current: Gesture, picked: PickEvent) => {
+    const { targetId, flatAltitude } = current;
+    if (!current.dragging) {
+      if (!hasMoved(current, picked)) return;
+      current.dragging = true;
       pickRegistry.onDragStart(picked, targetId);
     }
     pickRegistry.onDrag(picked, targetId);
@@ -81,6 +81,15 @@ export const createMouse = ({
   const cancelMove = () => {
     pendingMove = undefined;
     moveScope = {};
+  };
+
+  const endGesture = () => {
+    const previous = gesture;
+    gesture = undefined;
+    gestureScope = {};
+    cancelMove();
+    setIsDragging(false);
+    return previous;
   };
 
   const handleMove = async (xy: Vec2) => {
@@ -113,9 +122,15 @@ export const createMouse = ({
     const { isPrimary, pointerId, button } = event;
     if (!isPrimary) return;
     const start = pointerPosition(event);
-    element.setPointerCapture(pointerId);
+    try {
+      element.setPointerCapture(pointerId);
+    } catch {
+      // Ignore synthetic or inactive pointer events.
+    }
+    const scope = (gestureScope = {});
     setIsDragging(true);
     const picked = await readPickEvent(start);
+    if (scope !== gestureScope) return;
     updateHover(picked);
     const { id, position } = picked;
     if (!id) {
@@ -142,17 +157,10 @@ export const createMouse = ({
     pickRegistry.onMouseDown(picked);
   };
 
-  const endGesture = () => {
-    const previous = gesture;
-    gesture = undefined;
-    cancelMove();
-    setIsDragging(false);
-    return previous;
-  };
-
   const onPointerUp = async (event: PointerEvent, cancelled = false) => {
     if (!event.isPrimary) return;
     const picked = await readPickEvent(pointerPosition(event));
+    if (signal.aborted) return;
     const ended = endGesture();
     if (!cancelled && picked.id) pickRegistry.onMouseUp(picked);
     if (!ended) return;
@@ -167,36 +175,27 @@ export const createMouse = ({
     if (draggable) updateHover(picked);
   };
 
-  element.addEventListener("pointerdown", event => void onPointerDown(event), {
+  const onPointerLeave = (event: PointerEvent) => {
+    if (!event.isPrimary || gesture?.draggable) return;
+    cancelMove();
+    const [x, y] = pointerPosition(event);
+    updateHover({ id: 0, position: [0, 0, 0], x, y });
+  };
+
+  element.addEventListener("pointerdown", _ => void onPointerDown(_), {
     signal,
   });
   element.addEventListener("pointermove", onPointerMove, { signal });
-  element.addEventListener(
-    "pointerleave",
-    event => {
-      if (!event.isPrimary || gesture?.draggable) return;
-      cancelMove();
-      const [x, y] = pointerPosition(event);
-      updateHover({ id: 0, position: [0, 0, 0], x, y });
-    },
-    { signal },
-  );
-  element.addEventListener("pointerup", event => void onPointerUp(event), {
+  element.addEventListener("pointerleave", onPointerLeave, { signal });
+  element.addEventListener("pointerup", _ => void onPointerUp(_), { signal });
+  element.addEventListener("pointercancel", _ => void onPointerUp(_, true), {
     signal,
   });
-  element.addEventListener(
-    "pointercancel",
-    event => void onPointerUp(event, true),
-    { signal },
-  );
-  element.addEventListener("contextmenu", event => event.preventDefault(), {
-    signal,
-  });
+  element.addEventListener("contextmenu", _ => _.preventDefault(), { signal });
 
   defer(() => {
     abortController.abort();
-    gesture = undefined;
-    cancelMove();
+    endGesture();
     pickRegistry.setHoveredId(0);
     element.style.cursor = "";
   });
