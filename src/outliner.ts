@@ -35,7 +35,11 @@ export const createOutliner = (context: Context) => {
 
   const bindGroupLayout = device.createBindGroupLayout({
     entries: [
-      { binding: 0, visibility: GPUShaderStage.FRAGMENT, texture: {} },
+      {
+        binding: 0,
+        visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+        texture: {},
+      },
       { binding: 1, visibility: GPUShaderStage.FRAGMENT, sampler: {} },
     ],
   });
@@ -60,11 +64,14 @@ export const createOutliner = (context: Context) => {
     layout: device.createPipelineLayout({
       bindGroupLayouts: [bindGroupLayout],
     }),
-    vertex: { module, entryPoint: "vertex" },
+    vertex: {
+      module,
+      entryPoint: "vertex",
+      constants: { ["device_pixel_ratio"]: devicePixelRatio },
+    },
     fragment: {
       module,
       entryPoint: "fragment",
-      constants: { ["device_pixel_ratio"]: devicePixelRatio },
       targets: [
         {
           format,
