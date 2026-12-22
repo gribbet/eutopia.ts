@@ -3,17 +3,21 @@ struct VertexOut {
     @location(0) ray: vec3<f32>,
     @location(1) @interpolate(flat) camera: vec3<f32>,
     @location(2) @interpolate(flat) sun: vec3<f32>,
+    @location(3) @interpolate(flat) alpha: f32,
 };
 
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> VertexOut {
     let corners = array<vec2<f32>, 3>(vec2<f32>(-1, -1), vec2<f32>(3, -1), vec2<f32>(-1, 3));
     let ndc = corners[index];
+    let camera = camera_position();
+    let altitude = length(camera) - RADIUS;
     var output: VertexOut;
-    output.position = vec4<f32>(ndc, 0, 1);
+    output.position = vec4<f32>(ndc, 0.999999, 1);
     output.ray = fullscreen_ray(ndc);
-    output.camera = camera_position();
+    output.camera = camera;
     output.sun = normalize(local_sun());
+    output.alpha = 0.5 * smoothstep(20000.0, 80000.0, altitude);
     return output;
 }
 
@@ -21,17 +25,15 @@ fn vertex(@builtin(vertex_index) index: u32) -> VertexOut {
 fn render(input: VertexOut) -> RenderOutput {
     let ray = normalize(input.ray);
     let ground = sphere_interval(input.camera, ray, RADIUS);
-    if ground.x <= 0.0 || ground.y < ground.x { discard; }
+    if ground.x <= 0.0 || ground.y < ground.x || input.alpha <= 0.0001 {
+        return RenderOutput(vec4<f32>(0), vec4<f32>(0));
+    }
 
     let surface = normalize(input.camera + ray * ground.x);
     let sunlit = smoothstep(-0.15, 0.15, dot(surface, input.sun));
     let color = mix(vec3<f32>(0.004, 0.008, 0.025), vec3<f32>(0.12, 0.22, 0.36), sunlit);
-    let altitude = length(input.camera) - RADIUS;
-    let zoom = smoothstep(20000.0, 80000.0, altitude);
-    let alpha = 0.55 * zoom;
-    if alpha <= 0.0001 { discard; }
 
-    return RenderOutput(vec4<f32>(linear_to_srgb(color), alpha), vec4<f32>(0));
+    return RenderOutput(vec4<f32>(linear_to_srgb(color), input.alpha), vec4<f32>(0));
 }
 
 @fragment

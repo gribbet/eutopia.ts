@@ -23,7 +23,9 @@ export const createLayerRenderer = ({
   buffers,
   constants,
   depth,
+  depthCompare,
   depthWrite,
+  blend = true,
   polygonOffset,
   overdraw,
   bindGroup,
@@ -35,6 +37,8 @@ export const createLayerRenderer = ({
   bindGroupLayout: GPUBindGroupLayout;
   buffers?: GPUVertexBufferLayout[];
   constants?: Record<string, GPUPipelineConstantValue>;
+  depthCompare?: GPUCompareFunction;
+  blend?: boolean;
   bindGroup: Signal<GPUBindGroup>;
   draw: (pass: GPURenderPassEncoder) => void;
 } & Properties<CommonLayerProps>) => {
@@ -60,7 +64,7 @@ export const createLayerRenderer = ({
     return {
       format: "depth24plus-stencil8" as const,
       depthWriteEnabled: resolve(depthWrite) ?? depthEnabled,
-      depthCompare: depthEnabled ? "less" : "always",
+      depthCompare: depthCompare ?? (depthEnabled ? "less" : "always"),
       depthBias: resolve(polygonOffset) ?? 0,
       ...(resolve(overdraw) === false && {
         stencilFront: noOverdrawStencil,
@@ -94,11 +98,11 @@ export const createLayerRenderer = ({
         targets: [
           {
             format,
-            blend: alphaBlend,
+            blend: blend ? alphaBlend : undefined,
           },
           {
             format: "rgba8unorm",
-            blend: alphaBlend,
+            blend: blend ? alphaBlend : undefined,
           },
         ],
       },

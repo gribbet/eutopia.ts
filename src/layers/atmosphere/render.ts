@@ -1,7 +1,8 @@
-import { $ } from "signaloits";
+import { $, resolve } from "signaloits";
 import type { Signal } from "signaloits";
 
 import type { Context } from "../../context";
+import { degreesToRadians } from "../../math";
 import { createLayerRenderer } from "../common";
 import commonShader from "./common.wgsl";
 import lightingWgsl from "./lighting.wgsl";
@@ -35,7 +36,7 @@ export const createRenderPipeline = ({
       },
       {
         binding: 2,
-        visibility: GPUShaderStage.FRAGMENT,
+        visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
         texture: { sampleType: "float" },
       },
       {
@@ -63,6 +64,7 @@ export const createRenderPipeline = ({
     bindGroupLayout,
     depth: true,
     depthWrite: false,
+    blend: false,
     bindGroup,
     draw: pass => pass.draw(3),
   });
@@ -71,14 +73,26 @@ export const createRenderPipeline = ({
     context,
     shader: lightingShader,
     bindGroupLayout,
-    depth: false,
+    depth: true,
+    depthCompare: "greater",
     depthWrite: false,
     bindGroup,
     draw: pass => pass.draw(3),
   });
 
+  const dayNightVisible = $(() => {
+    const {
+      center: [, , altitude],
+      distance,
+      fieldOfView,
+    } = resolve(context.view);
+    const fov = degreesToRadians(fieldOfView);
+    const fieldScale = Math.tan(Math.PI / 8) / Math.tan(fov / 2);
+    return altitude + distance * fieldScale > 20000;
+  });
+
   return (pass: GPURenderPassEncoder) => {
     renderSky(pass);
-    renderDayNight(pass);
+    if (dayNightVisible()) renderDayNight(pass);
   };
 };

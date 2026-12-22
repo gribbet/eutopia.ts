@@ -14,9 +14,15 @@ const VIEW_STEPS = 12u;
 struct VertexOut {
     @builtin(position) position: vec4<f32>,
     @location(0) ray: vec3<f32>,
-    @location(1) @interpolate(flat) camera: vec3<f32>,
-    @location(2) @interpolate(flat) sun: vec3<f32>,
-    @location(3) celestial_ray: vec3<f32>,
+    @location(1) celestial_ray: vec3<f32>,
+    @location(2) @interpolate(flat) camera: vec3<f32>,
+    @location(3) @interpolate(flat) sun: vec3<f32>,
+    @location(4) @interpolate(flat) radial: vec3<f32>,
+    @location(5) @interpolate(flat) tangent: vec3<f32>,
+    @location(6) @interpolate(flat) north: vec3<f32>,
+    @location(7) @interpolate(flat) radius: f32,
+    @location(8) @interpolate(flat) horizon_mu: f32,
+    @location(9) @interpolate(flat) sky_height: f32,
 };
 
 fn sky_tangent(radial: vec3<f32>) -> vec3<f32> {
@@ -89,38 +95,32 @@ fn scatter(camera: vec3<f32>, ray: vec3<f32>, sun: vec3<f32>) -> vec4<f32> {
     return vec4<f32>(color, max(opacity, max(color.r, max(color.g, color.b))));
 }
 
-fn sky_render_output(sky: vec4<f32>) -> RenderOutput {
-    let linear = clamp(sky.rgb, vec3<f32>(0), vec3<f32>(1));
-    let color = linear_to_srgb(linear);
-    let alpha = max(sky.a, max(color.r, max(color.g, color.b)));
-    return RenderOutput(vec4<f32>(color / max(alpha, 0.000001), alpha), vec4<f32>(0));
+fn sky_render_output(radiance: vec3<f32>) -> RenderOutput {
+    let linear = clamp(radiance, vec3<f32>(0), vec3<f32>(1));
+    if max(linear.r, max(linear.g, linear.b)) <= 0.0001 {
+        return RenderOutput(vec4<f32>(0, 0, 0, 1), vec4<f32>(0));
+    }
+    return RenderOutput(vec4<f32>(linear_to_srgb(linear), 1), vec4<f32>(0));
 }
 
-fn sample_sky(camera: vec3<f32>, ray: vec3<f32>) -> vec4<f32> {
-    let radius = length(camera);
-    if radius < RADIUS { return vec4<f32>(0); }
-    let radial = camera / radius;
-    let tangent = sky_tangent(radial);
-    let north = cross(radial, tangent);
-    let mu = dot(radial, ray);
+fn sample_sky(input: VertexOut, ray: vec3<f32>) -> vec4<f32> {
+    if input.radius < RADIUS { return vec4<f32>(0); }
+    let mu = dot(input.radial, ray);
     var elevation = 0.0;
-    if radius >= SKY_RADIUS {
-        let impact = length(camera - ray * dot(camera, ray));
+    if input.radius >= SKY_RADIUS {
+        let impact = length(input.camera - ray * dot(input.camera, ray));
         if mu >= 0.0 || impact >= SKY_RADIUS { return vec4<f32>(0); }
         elevation = sqrt(clamp((impact - RADIUS) / (SKY_RADIUS - RADIUS), 0.0, 1.0));
     } else {
-        let sine = min((RADIUS + 1.0) / radius, 1.0);
-        let horizon_mu = -sqrt(max(1.0 - sine * sine, 0.0));
-        elevation = sqrt(clamp((mu - horizon_mu) / (1.0 - horizon_mu), 0.0, 1.0));
+        elevation = sqrt(clamp((mu - input.horizon_mu) / (1.0 - input.horizon_mu), 0.0, 1.0));
     }
-    let horizontal = vec2<f32>(dot(ray, tangent), dot(ray, north));
+    let horizontal = vec2<f32>(dot(ray, input.tangent), dot(ray, input.north));
     var azimuth = 0.0;
     if dot(horizontal, horizontal) > 1e-12 {
         azimuth = fract(atan2(horizontal.y, horizontal.x) / (2.0 * PI) + 1.0);
     }
-    let size = vec2<f32>(textureDimensions(sky_texture));
     return textureSampleLevel(sky_texture, sky_sampler,
-        vec2<f32>(azimuth, (elevation * (size.y - 1.0) + 0.5) / size.y), 0.0);
+        vec2<f32>(azimuth, (elevation * (input.sky_height - 1.0) + 0.5) / input.sky_height), 0.0);
 }
 
 @compute @workgroup_size(8, 8)
@@ -220,12 +220,23 @@ fn vertex(@builtin(vertex_index) index: u32) -> VertexOut {
     let corners = array<vec2<f32>, 3>(vec2<f32>(-1, -1), vec2<f32>(3, -1), vec2<f32>(-1, 3));
     let ndc = corners[index];
     let ray = fullscreen_ray(ndc);
+    let camera = camera_position();
+    let radius = length(camera);
+    let radial = camera / max(radius, 1.0);
+    let tangent = sky_tangent(radial);
+    let sine = min((RADIUS + 1.0) / max(radius, 1.0), 1.0);
     var output: VertexOut;
     output.position = vec4<f32>(ndc, 0.999999, 1);
     output.ray = ray;
-    output.camera = camera_position();
-    output.sun = normalize(local_sun());
     output.celestial_ray = local_to_celestial(ray);
+    output.camera = camera;
+    output.sun = normalize(local_sun());
+    output.radial = radial;
+    output.tangent = tangent;
+    output.north = cross(radial, tangent);
+    output.radius = radius;
+    output.horizon_mu = -sqrt(max(1.0 - sine * sine, 0.0));
+    output.sky_height = f32(textureDimensions(sky_texture).y);
     return output;
 }
 
@@ -235,30 +246,33 @@ fn render(input: VertexOut) -> RenderOutput {
     let celestial = normalize(input.celestial_ray);
     let pixel_angle = max(max(length(dpdx(celestial)), length(dpdy(celestial))), 0.0001);
 
-    let ground = sphere_interval(input.camera, ray, RADIUS);
     let along = dot(input.camera, ray);
     let perpendicular = input.camera - ray * along;
     let discriminant = RADIUS * RADIUS - dot(perpendicular, perpendicular);
     let ground_edge_width = max(fwidth(discriminant), 1.0);
     var ground_fade = 1.0;
-    if ground.x > 0.0 && ground.y >= ground.x {
+    if discriminant >= 0.0 && along < 0.0 && -along - sqrt(discriminant) > 0.0 {
         ground_fade = 1.0 - smoothstep(0.0, ground_edge_width, discriminant);
     }
 
-    let sky = sample_sky(input.camera, ray);
+    let sky = sample_sky(input, ray);
     let sun_cosine = dot(ray, input.sun);
-    let sun_angle = acos(clamp(sun_cosine, -1.0, 1.0));
-    let sun_radius = 0.45 * PI / 180.0;
-    let edge_width = max(fwidth(sun_angle), 0.00001);
-    let disk = 1.0 - smoothstep(
-        sun_radius - edge_width * 0.5,
-        sun_radius + edge_width * 0.5,
-        sun_angle,
-    );
-    let limb = 0.75 + 0.25 * sqrt(max(1.0 - pow(sun_angle / sun_radius, 2.0), 0.0));
-    let inner_halo = exp(-sun_angle / (0.7 * PI / 180.0));
-    let outer_halo = exp(-sun_angle / (2.0 * PI / 180.0));
-    let sun_color = vec3<f32>(2.0, 1.85, 1.55) * disk * limb + vec3<f32>(0.13, 0.075, 0.035) * inner_halo + vec3<f32>(0.025, 0.035, 0.06) * outer_halo;
+    var disk = 0.0;
+    var sun_color = vec3<f32>(0);
+    if sun_cosine > 0.984 {
+        let sun_angle = acos(clamp(sun_cosine, -1.0, 1.0));
+        let sun_radius = 0.45 * PI / 180.0;
+        let edge_width = max(pixel_angle, 0.00001);
+        disk = 1.0 - smoothstep(
+            sun_radius - edge_width * 0.5,
+            sun_radius + edge_width * 0.5,
+            sun_angle,
+        );
+        let limb = 0.75 + 0.25 * sqrt(max(1.0 - pow(sun_angle / sun_radius, 2.0), 0.0));
+        let inner_halo = exp(-sun_angle / (0.7 * PI / 180.0));
+        let outer_halo = exp(-sun_angle / (2.0 * PI / 180.0));
+        sun_color = vec3<f32>(2.0, 1.85, 1.55) * disk * limb + vec3<f32>(0.13, 0.075, 0.035) * inner_halo + vec3<f32>(0.025, 0.035, 0.06) * outer_halo;
+    }
 
     let sky_luminance = dot(sky.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let star_visibility = pow(max(1.0 - sky.a, 0.0), 2.0) * smoothstep(0.25, 0.01, sky_luminance) * (1.0 - disk);
@@ -267,9 +281,7 @@ fn render(input: VertexOut) -> RenderOutput {
         star_color = stars(celestial, pixel_angle) * star_visibility;
     }
 
-    let output = sky_render_output(vec4<f32>((sky.rgb + sun_color + star_color) * ground_fade, sky.a * ground_fade));
-    if output.color.a <= 0.0001 { discard; }
-    return output;
+    return sky_render_output((sky.rgb + sun_color + star_color) * ground_fade);
 }
 
 @fragment
