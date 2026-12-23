@@ -1,16 +1,17 @@
 import { mipLevelCount } from "../../configuration";
 import type { Context } from "../../context";
-import { loadImage } from "../../image-load";
+import { fetchImage } from "../../image-load";
 import type { Vec3 } from "../../model";
 import { createTextureGroup } from "../../texture-group";
 import type { TextureCopy } from "../../texture-loader";
 import { fromKey, toKey } from "./common";
+import { createPmtilesLoader } from "./pmtiles";
 import type { TileMapBuffer } from "./tile-map-buffer";
 
 export const createTileTextureGroup = ({
   context,
   map,
-  urlPattern,
+  url,
   layers = 32,
   initialDownsample = 0,
   maxZ = 22,
@@ -18,17 +19,19 @@ export const createTileTextureGroup = ({
 }: {
   context: Context;
   map: TileMapBuffer;
-  urlPattern: string;
+  url: string;
   layers?: number;
   initialDownsample?: number;
   maxZ?: number;
   mipmap?: boolean;
 }) => {
+  const loadTile = createTileLoader(url);
+
   const textureGroup = createTextureGroup({
     context,
     layers,
     mipmap,
-    load: (key, signal) => loadTileImage(fromKey(Number(key)), signal),
+    load: (key, signal) => loadTile(fromKey(Number(key)), signal),
     loadMipmaps: mipmap
       ? (key, image, signal) =>
           loadTileMipmaps(fromKey(Number(key)), image, signal)
@@ -37,15 +40,6 @@ export const createTileTextureGroup = ({
     onEvict: key => map.clear(fromKey(Number(key))),
   });
   const { texture } = textureGroup;
-
-  const tileUrl = (x: number, y: number, z: number) =>
-    urlPattern
-      .replace("{z}", z.toString())
-      .replace("{x}", x.toString())
-      .replace("{y}", y.toString());
-
-  const loadTileImage = ([x, y, z]: Vec3, signal?: AbortSignal) =>
-    loadImage(tileUrl(x, y, z), signal);
 
   const loadTileMipmaps = async (
     [x, y, z]: Vec3,
@@ -90,6 +84,33 @@ export const createTileTextureGroup = ({
   };
 
   return { ensure, texture };
+};
+
+const createTileLoader = (
+  url: string,
+): ((tile: Vec3, signal: AbortSignal) => Promise<ImageBitmap | undefined>) => {
+  if (isPmtilesUrl(url)) return createPmtilesLoader(url);
+  if (!/\{[xyz]\}/.test(url))
+    return async ([, , z], signal) =>
+      z === 0 ? fetchImage(url, signal) : undefined;
+  return ([x, y, z], signal) =>
+    fetchImage(
+      url
+        .replace("{z}", z.toString())
+        .replace("{x}", x.toString())
+        .replace("{y}", y.toString()),
+      signal,
+    );
+};
+
+const isPmtilesUrl = (url: string) => {
+  try {
+    return new URL(url, location.href).pathname
+      .toLowerCase()
+      .endsWith(".pmtiles");
+  } catch {
+    return false;
+  }
 };
 
 const downsample = ([x, y, z]: Vec3, downsample: number): Vec3 | undefined => {

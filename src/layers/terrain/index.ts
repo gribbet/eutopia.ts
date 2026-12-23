@@ -46,7 +46,7 @@ export const terrain = createLayerType<TerrainProps>(
       createTileTextureGroup({
         context,
         map: imageryMap,
-        urlPattern: resolve(imageryUrl),
+        url: resolve(imageryUrl),
         maxZ: imageryMaxZoom,
         mipmap: true,
       }),
@@ -60,7 +60,7 @@ export const terrain = createLayerType<TerrainProps>(
       createTileTextureGroup({
         context,
         map: elevationMap,
-        urlPattern: resolve(elevationUrl),
+        url: resolve(elevationUrl),
         initialDownsample: terrainDownsample,
         maxZ: elevationMaxZoom,
       }),

@@ -11,24 +11,30 @@ export const loadImage = async (
   signal?: AbortSignal,
 ): Promise<ImageBitmap> => {
   signal?.throwIfAborted();
-  if (typeof source !== "string") {
-    const bitmap = await createImageBitmap(source, {
-      colorSpaceConversion: "none",
-      premultiplyAlpha: "none",
-    });
-    if (signal?.aborted) {
-      bitmap.close();
-      signal.throwIfAborted();
-    }
-    return bitmap;
+  if (typeof source === "string") return fetchImage(source, signal);
+  const bitmap = await createImageBitmap(source, {
+    colorSpaceConversion: "none",
+    premultiplyAlpha: "none",
+  });
+  if (signal?.aborted) {
+    bitmap.close();
+    signal.throwIfAborted();
   }
+  return bitmap;
+};
+
+export const fetchImage = async (
+  url: string,
+  signal?: AbortSignal,
+): Promise<ImageBitmap> => {
+  signal?.throwIfAborted();
 
   const id = nextId++;
   const worker = getWorker();
   const { promise, resolve, reject } = Promise.withResolvers<ImageBitmap>();
   pending.set(id, image => {
     if (image) resolve(image);
-    else reject(new Error(`Failed to load image: ${source}`));
+    else reject(new Error(`Failed to load image: ${url}`));
   });
 
   const onAbort = () => {
@@ -36,9 +42,9 @@ export const loadImage = async (
     worker.postMessage(["cancel", id] satisfies WorkerRequest);
     reject(abortError(signal));
   };
-  const url = new URL(source, location.href).href;
+  const resolvedUrl = new URL(url, location.href).href;
   signal?.addEventListener("abort", onAbort, { once: true });
-  worker.postMessage(["load", id, url] satisfies WorkerRequest);
+  worker.postMessage(["load", id, resolvedUrl] satisfies WorkerRequest);
 
   try {
     return await promise;
