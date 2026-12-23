@@ -73,7 +73,7 @@ fn render(input: Vertex) -> RenderOutput {
     if input.texture < 0 {
         discard;
     }
-    let texel = unpremultiply(textureSampleBias(textures, sample, input.uv, input.texture, -1.0));
+    let texel = unpremultiply(textureSampleBias(textures, sample, input.uv, input.texture, -0.25));
     let color = texel * input.color;
     if color.a < 0.25 {
         discard;
