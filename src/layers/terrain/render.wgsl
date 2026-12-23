@@ -39,10 +39,11 @@ fn vertex(input: VertexIn) -> VertexOut {
     let tile_size = f32(1u << (31u - tile.z));
     let offset = vec2<u32>(round(uv * tile_size));
     let xy = tile_xy + offset;
-    let alt = morphed_elevation(tile, index, uv, xy, tile_size);
-    let skirt = select(0.0, skirt_offset(Position(xy.x, xy.y, alt), tile_size), input.uvw.z > 0);
-    let world = Position(xy.x, xy.y, alt + skirt);
-    let local = transform(world, view.center);
+    let base = transform(Position(xy.x, xy.y, view.center.z), view.center);
+    let alt = morphed_elevation(tile, index, uv, xy, tile_size, base);
+    let normal = base / (RADIUS + view.center.z) + vec3<f32>(0.0, 0.0, 1.0);
+    let surface = base + normal * (alt - view.center.z);
+    let local = surface + normal * select(0.0, skirt_offset(surface, normal, tile_size), input.uvw.z > 0u);
     output.position = clip_position(view.projection * vec4<f32>(local, 1.0));
     output.instance_index = input.instance_index;
     output.uv = uv;
@@ -80,8 +81,7 @@ fn pick(input: VertexOut) -> PickOutput {
     return pack_pick(input.local, uniforms.pick_id);
 }
 
-fn tile_morph(xy: vec2<u32>, tile_size: f32) -> f32 {
-    let local = transform(Position(xy.x, xy.y, view.center.z), view.center);
+fn tile_morph(xy: vec2<u32>, tile_size: f32, local: vec3<f32>) -> f32 {
     let w = (view.projection * vec4<f32>(local, 1.0)).w;
     if w <= 0.0 {
         return 0.0;
@@ -90,8 +90,7 @@ fn tile_morph(xy: vec2<u32>, tile_size: f32) -> f32 {
     let focal_px = length(vec3<f32>(view.projection[0].y, view.projection[1].y, view.projection[2].y)) * pixel_scale;
     let cos_lat = 1.0 / cosh((f32(xy.y) / ONE - 0.5) * (2.0 * PI));
     let tile_px = (tile_size / ONE) * CIRCUMFERENCE * cos_lat * focal_px / w;
-    let distance_bias = sqrt(max(w / view.projection[3][3], 1.0));
-    return smoothstep(0.0, 1.0, log2(tile_split_threshold(imagery_textures) * distance_bias / tile_px));
+    return smoothstep(0.0, 1.0, log2(tile_split_threshold(imagery_textures) / tile_px));
 }
 
 fn morphed_elevation(
@@ -100,6 +99,7 @@ fn morphed_elevation(
     uv: vec2<f32>,
     xy: vec2<u32>,
     tile_size: f32,
+    local: vec3<f32>,
 ) -> f32 {
     if index.x == 0xffffffffu {
         return 0.0;
@@ -110,7 +110,7 @@ fn morphed_elevation(
     if all(odd == vec2<u32>(0u)) {
         return alt;
     }
-    let morph = tile_morph(xy, tile_size);
+    let morph = tile_morph(xy, tile_size, local);
     if morph <= 0.0 {
         return alt;
     }
@@ -122,10 +122,8 @@ fn morphed_elevation(
     return mix(alt, 0.5 * (alt_a + alt_b), morph);
 }
 
-fn skirt_offset(surface_position: Position, tile_size: f32) -> f32 {
-    let surface = transform(surface_position, view.center);
+fn skirt_offset(surface: vec3<f32>, normal: vec3<f32>, tile_size: f32) -> f32 {
     let rows = transpose(view.projection);
     let camera = -rows[3].xyz * rows[3].w;
-    let up = surface + vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
-    return select(0.0, -0.1 * tile_size * CIRCUMFERENCE / ONE, dot(camera - surface, up) > 0.0);
+    return select(0.0, -0.1 * tile_size * CIRCUMFERENCE / ONE, dot(camera - surface, normal) > 0.0);
 }
