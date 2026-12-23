@@ -12,7 +12,7 @@ import {
   slerp,
   vec3Distance,
   vec4Distance,
-  yawPitchRollToQuat,
+  wrapRadDelta,
 } from "./math";
 import type { Vec3, Vec4, View } from "./model";
 
@@ -102,14 +102,15 @@ export const createViewTransition = transition<View>(
     if (current === target) return target;
 
     const centerDistance = lngLatDistance(current.center, target.center);
+    const [currentYaw, currentPitch, currentRoll] = current.orientation;
+    const [targetYaw, targetPitch, targetRoll] = target.orientation;
 
     if (
       centerDistance < Math.max(positionEpsilon, target.distance * epsilon) &&
       Math.abs(Math.log(current.distance / target.distance)) < epsilon &&
-      quatDistance(
-        yawPitchRollToQuat(current.orientation),
-        yawPitchRollToQuat(target.orientation),
-      ) < epsilon &&
+      Math.abs(wrapRadDelta(currentYaw - targetYaw)) < epsilon &&
+      Math.abs(wrapRadDelta(currentPitch - targetPitch)) < epsilon &&
+      Math.abs(wrapRadDelta(currentRoll - targetRoll)) < epsilon &&
       Math.abs(current.fieldOfView - target.fieldOfView) < epsilon
     )
       return target;
@@ -129,11 +130,14 @@ export const createViewTransition = transition<View>(
     const factor = flying
       ? q * (current.distance / centerDistance) ** 2
       : zoomFactor;
+    const targetOrientation: Vec3 = flying
+      ? [targetYaw, 0, targetRoll]
+      : target.orientation;
 
     return {
       center: lerpPosition(current.center, target.center, factor),
       distance,
-      orientation: lerpOrientation(current.orientation, target.orientation, q),
+      orientation: lerpOrientation(current.orientation, targetOrientation, q),
       fieldOfView: lerp(current.fieldOfView, target.fieldOfView, q),
     };
   },

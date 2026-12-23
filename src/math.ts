@@ -179,13 +179,12 @@ export const lerpPosition = (
 export const lerpAngle = (a: number, b: number, t: number) =>
   a + wrapRadDelta(b - a) * t;
 
-// Interpolate [yaw, pitch, roll] orientation. Yaw and roll use shortest-arc
-// wrapping; pitch lerps directly (clamped in (-π/2, π/2)).
+// Interpolate [yaw, pitch, roll] orientation along the shortest arc for each angle.
 export const lerpOrientation = (
   [a0, a1, a2]: Vec3,
   [b0, b1, b2]: Vec3,
   t: number,
-): Vec3 => [lerpAngle(a0, b0, t), lerp(a1, b1, t), lerpAngle(a2, b2, t)];
+): Vec3 => [lerpAngle(a0, b0, t), lerpAngle(a1, b1, t), lerpAngle(a2, b2, t)];
 
 // ---------------------------------------------------------------------------
 // Quaternions  [x, y, z, w]
@@ -239,21 +238,6 @@ export const slerp = (from: Vec4, to: Vec4, t: number): Vec4 => {
     y1 * s0 + y2 * s1,
     z1 * s0 + z2 * s1,
     w1 * s0 + w2 * s1,
-  ];
-};
-
-export const yawPitchRollToQuat = ([yaw, pitch, roll]: Vec3): Vec4 => {
-  const cy = Math.cos(yaw * 0.5),
-    sy = Math.sin(yaw * 0.5);
-  const cp = Math.cos(pitch * 0.5),
-    sp = Math.sin(pitch * 0.5);
-  const cr = Math.cos(roll * 0.5),
-    sr = Math.sin(roll * 0.5);
-  return [
-    cy * cp * sr - sy * sp * cr, // x
-    -cy * sp * cr - sy * cp * sr, // y
-    cy * sp * sr - sy * cp * cr, // z
-    cy * cp * cr + sy * sp * sr, // w
   ];
 };
 
