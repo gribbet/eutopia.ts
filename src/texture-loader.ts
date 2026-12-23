@@ -102,7 +102,7 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
             texture,
             mipLevel,
             origin: { z: layer },
-            premultipliedAlpha: false,
+            premultipliedAlpha: true,
           },
           [width, height],
         );

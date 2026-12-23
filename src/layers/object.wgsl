@@ -101,7 +101,7 @@ fn render(input: Vertex) -> RenderOutput {
         discard;
     }
     let intensity = max(0.0, dot(input.normal, vec3<f32>(0.0, 0.0, 1.0)));
-    let texel = textureSample(image, image_sampler, input.uv);
+    let texel = unpremultiply(textureSample(image, image_sampler, input.uv));
     let color = vec4<f32>(
         (input.color.rgb + input.diffuse.rgb * intensity) * texel.rgb,
         input.color.a * texel.a,

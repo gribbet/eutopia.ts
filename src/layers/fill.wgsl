@@ -35,7 +35,7 @@ fn vertex(@builtin(vertex_index) index: u32) -> VertexOut {
 
 @fragment
 fn render(in: VertexOut) -> RenderOutput {
-    let color = in.color * textureSample(image, image_sampler, in.uv);
+    let color = in.color * unpremultiply(textureSample(image, image_sampler, in.uv));
     return RenderOutput(color, in.outline);
 }
 

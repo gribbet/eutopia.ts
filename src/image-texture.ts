@@ -45,7 +45,7 @@ export const createImageTexture = ({
     });
     device.queue.copyExternalImageToTexture(
       { source: current },
-      { texture: nextTexture, premultipliedAlpha: false },
+      { texture: nextTexture, premultipliedAlpha: true },
       [width, height],
     );
     return nextTexture;

@@ -137,6 +137,10 @@ struct RenderOutput {
     @location(1) outline: vec4<f32>,
 }
 
+fn unpremultiply(color: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(select(vec3<f32>(0.0), color.rgb / color.a, color.a > 0.0), color.a);
+}
+
 fn pack_pick(local: vec3<f32>, id: u32) -> PickOutput {
     let p = position_from_local(local, view.center);
     return PickOutput(vec2<u32>(p.x & MAX_COORD, min(p.y, MAX_COORD)), p.z, id);

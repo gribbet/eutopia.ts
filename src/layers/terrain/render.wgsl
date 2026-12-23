@@ -68,7 +68,7 @@ fn render(input: VertexOut) -> RenderOutput {
     let dx = length(uv_dx * scale);
     let dy = length(uv_dy * scale);
     let lod = max(0.5 * (log2(dx) + log2(dy)), 0.0);
-    let tinted = textureSampleLevel(imagery_textures, sample, uv, index.x, lod) * uniforms.color;
+    let tinted = unpremultiply(textureSampleLevel(imagery_textures, sample, uv, index.x, lod)) * uniforms.color;
     let luminance = dot(tinted.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let rgb = mix(vec3<f32>(luminance), tinted.rgb, max(uniforms.saturation, 0.0));
     let color = vec4<f32>(clamp(rgb, vec3<f32>(0.0), vec3<f32>(1.0)), tinted.a);
