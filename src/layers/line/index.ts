@@ -8,6 +8,7 @@ import type { PickHandlers } from "../../pick-registry";
 import {
   array,
   buffer,
+  createSlotAllocator,
   f32,
   i32,
   position,
@@ -60,21 +61,19 @@ export const line = createLayerType<LineProps>(
       },
     );
 
-    const lineStorage = buffer(
-      array(
-        struct({
-          color: vec4f(),
-          width: f32(),
-          minWidthPixels: f32(),
-          maxWidthPixels: f32(),
-          pickId: u32(),
-          outline: vec4f(),
-          texture: i32(),
-          textureSize: vec2f(),
-          imageSize: f32(),
-          imageOffset: f32(),
-        }),
-      ),
+    const slots = createSlotAllocator(
+      struct({
+        color: vec4f(),
+        width: f32(),
+        minWidthPixels: f32(),
+        maxWidthPixels: f32(),
+        pickId: u32(),
+        outline: vec4f(),
+        texture: i32(),
+        textureSize: vec2f(),
+        imageSize: f32(),
+        imageOffset: f32(),
+      }),
       device,
       {
         usage: GPUBufferUsage.STORAGE,
@@ -124,7 +123,7 @@ export const line = createLayerType<LineProps>(
         layout: bindGroupLayout,
         entries: [
           { binding: 0, resource: { buffer: vertexStorage.buffer() } },
-          { binding: 1, resource: { buffer: lineStorage.buffer() } },
+          { binding: 1, resource: { buffer: slots.buffer() } },
           { binding: 2, resource: textureGroup.texture().createView() },
           { binding: 3, resource: sampler },
         ],
@@ -151,6 +150,8 @@ export const line = createLayerType<LineProps>(
     );
 
     const entries = map(lines, entry => {
+      const [item, index] = slots.allocate();
+
       const {
         vertices,
         color,
@@ -164,50 +165,50 @@ export const line = createLayerType<LineProps>(
         ...rest
       } = resolve(entry);
       const metadata = textureGroup.get($(() => resolve(image) ?? whiteImage));
-      return {
-        vertices,
-        color,
-        width,
-        minWidthPixels,
-        maxWidthPixels,
-        metadata,
-        pickId: pickRegistry.allocate(rest),
-        outline,
-        imageSize,
-        imageOffset,
-      };
+      const pickId = pickRegistry.allocate(rest);
+
+      effect(() => {
+        item.color = resolve(color) ?? defaultColor;
+      });
+      effect(() => {
+        item.width = resolve(width);
+        item.minWidthPixels = resolve(minWidthPixels) ?? 0;
+        item.maxWidthPixels = resolve(maxWidthPixels) ?? Infinity;
+      });
+      effect(() => {
+        item.pickId = pickId();
+      });
+      effect(() => {
+        item.outline = resolve(outline) ?? defaultOutline;
+      });
+      effect(() => {
+        const { index = -1, size = defaultSize } = metadata() ?? {};
+        item.texture = index;
+        item.textureSize = size;
+      });
+      effect(() => {
+        item.imageSize = resolve(imageSize) ?? 1000;
+      });
+      effect(() => {
+        const offset = resolve(imageOffset) ?? 0;
+        item.imageOffset = ((offset % 1) + 1) % 1;
+      });
+
+      return { vertices, index };
     });
 
     let totalVertices = 0;
 
     effect(() => {
-      const _entries = entries();
-      lineStorage.value.resize(_entries.length);
-      _entries.forEach((entry, i) => {
-        const item = lineStorage.value.items[i];
-        if (!item) return;
-        const { index = -1, size = defaultSize } = entry.metadata() ?? {};
-        const offset = resolve(entry.imageOffset) ?? 0;
-        item.color = resolve(entry.color) ?? defaultColor;
-        item.width = resolve(entry.width);
-        item.minWidthPixels = resolve(entry.minWidthPixels) ?? 0;
-        item.maxWidthPixels = resolve(entry.maxWidthPixels) ?? Infinity;
-        item.pickId = entry.pickId();
-        item.outline = resolve(entry.outline) ?? defaultOutline;
-        item.texture = index;
-        item.textureSize = size;
-        item.imageSize = resolve(entry.imageSize) ?? 1000;
-        item.imageOffset = ((offset % 1) + 1) % 1;
-      });
-    });
-
-    effect(() => {
-      const polylines = entries().map(({ vertices }) => resolve(vertices));
-      const count = polylines.reduce((sum, p) => sum + p.length, 0);
+      const polylines = entries().map(({ vertices, index }) => ({
+        vertices: resolve(vertices),
+        lineIndex: index(),
+      }));
+      const count = polylines.reduce((sum, p) => sum + p.vertices.length, 0);
       vertexStorage.value.resize(count);
 
       let vi = 0;
-      polylines.forEach((polyline, lineIndex) => {
+      polylines.forEach(({ vertices: polyline, lineIndex }) => {
         let distance = 0;
         polyline.forEach((position, k) => {
           if (k > 0) distance += lngLatDistance(polyline[k - 1]!, position);
@@ -229,7 +230,7 @@ export const line = createLayerType<LineProps>(
     const update = () => {
       textureGroup.ensure(images());
       vertexStorage.flush();
-      lineStorage.flush();
+      slots.flush();
     };
 
     return { update, render, pick };

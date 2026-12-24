@@ -1,4 +1,4 @@
-import { signal } from "signaloits";
+import { defer, signal } from "signaloits";
 import type { Signal } from "signaloits";
 
 import { createResizableBuffer } from "./buffer";
@@ -83,7 +83,7 @@ type ShapeBuffer<S extends Shape> = BufferBase & {
 
 type SlotAllocator<S extends StructFields> = BufferBase & {
   readonly count: Signal<number>;
-  allocate(): [item: StructView<S>, release: () => void];
+  allocate(): [item: StructView<S>, index: Signal<number>];
 };
 
 export const f32 = (): Value<number> =>
@@ -221,11 +221,13 @@ export const createSlotAllocator = <S extends StructFields>(
   let liveCount = 0;
   const movers: ((slot: number) => void)[] = [];
 
-  const allocate = (): [StructView<S>, () => void] => {
+  const allocate = (): [StructView<S>, Signal<number>] => {
     let slot = liveCount;
+    const [index, setIndex] = signal(slot);
     let released = false;
     movers.push(next => {
       slot = next;
+      setIndex(next);
     });
     liveCount++;
     setCount(liveCount);
@@ -236,8 +238,7 @@ export const createSlotAllocator = <S extends StructFields>(
       released ? undefined : slot * stride,
     );
 
-    const release = () => {
-      if (released) return;
+    defer(() => {
       released = true;
       liveCount--;
       setCount(liveCount);
@@ -248,9 +249,9 @@ export const createSlotAllocator = <S extends StructFields>(
         lastMover(slot);
         movers[slot] = lastMover;
       }
-    };
+    });
 
-    return [item, release];
+    return [item, index];
   };
 
   const { buffer, flush } = store;

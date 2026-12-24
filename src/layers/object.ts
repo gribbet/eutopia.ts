@@ -1,4 +1,4 @@
-import { $, defer, effect, map, resolve, signal } from "signaloits";
+import { $, effect, map, resolve, signal } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createDataBuffer } from "../buffer";
@@ -181,8 +181,7 @@ export const object = createLayerType<ObjectProps>(
     });
 
     map(instances, instance => {
-      const [item, release] = slots.allocate();
-      defer(release);
+      const [item] = slots.allocate();
 
       const {
         position,

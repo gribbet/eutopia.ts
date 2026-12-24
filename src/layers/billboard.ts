@@ -1,4 +1,4 @@
-import { $, defer, effect, map, resolve } from "signaloits";
+import { $, effect, map, resolve } from "signaloits";
 import type { Properties } from "signaloits";
 
 import { createLayerType } from "../common";
@@ -117,8 +117,7 @@ export const billboard = createLayerType<BillboardProps>(
     });
 
     map(billboards, billboard => {
-      const [item, release] = slots.allocate();
-      defer(release);
+      const [item] = slots.allocate();
 
       const {
         image,
