@@ -1,6 +1,5 @@
 import { $ } from "signaloits";
 
-import { alphaBlend } from "./common";
 import type { Context } from "./context";
 import shader from "./outliner.wgsl";
 import { createRenderPipelineAsync } from "./pipeline";
@@ -75,7 +74,16 @@ export const createOutliner = (context: Context) => {
       targets: [
         {
           format,
-          blend: alphaBlend,
+          blend: {
+            color: {
+              srcFactor: "one",
+              dstFactor: "one-minus-src-alpha",
+            },
+            alpha: {
+              srcFactor: "one",
+              dstFactor: "one-minus-src-alpha",
+            },
+          },
         },
       ],
     },
