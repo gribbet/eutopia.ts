@@ -76,11 +76,11 @@ export const mercatorFromLonLat = (
   lat: number,
   out: Mutable<Vec2> = [0, 0],
 ): Vec2 => {
-  const latRad = degreesToRadians(lat);
+  const latRad = degreesToRadians(clampLat(lat));
   const mx = (lon + 180) / 360;
   const my = 0.5 - Math.log(Math.tan(Math.PI / 4 + latRad / 2)) / tau;
   out[0] = Math.round(mx * 2 ** 31) & 0x7fffffff;
-  out[1] = Math.min(0x7fffffff, Math.max(0, Math.round(my * 2 ** 31)));
+  out[1] = Math.min(0x7fffffff, Math.max(1, Math.round(my * 2 ** 31)));
   return out;
 };
 
