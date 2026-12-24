@@ -30,8 +30,8 @@ fn rotate_quat(v: vec3<f32>, q: vec4<f32>) -> vec3<f32> {
 }
 
 fn compute_local_basis(position: Position, center: Position) -> mat3x3<f32> {
-    let di = bitcast<vec2<i32>>(vec2<u32>(position.x, position.y) - vec2<u32>(center.x, center.y));
-    let d_lon = f32(di.x) / ONE * (2.0 * PI);
+    let dx = bitcast<i32>((position.x - center.x) << 1u) >> 1u;
+    let d_lon = f32(dx) / ONE * (2.0 * PI);
 
     var lat = atan(sinh((vec2<f32>(f32(position.y), f32(center.y)) / ONE - 0.5) * (-2.0 * PI)));
     lat = select(lat, vec2<f32>(PI / 2.0, lat.y), position.y == 0);

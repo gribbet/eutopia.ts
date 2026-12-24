@@ -33,8 +33,9 @@ fn clip_position(clip: vec4<f32>) -> vec4<f32> {
 }
 
 fn transform(position: Position, center: Position) -> vec3<f32> {
-    let di = bitcast<vec2<i32>>(vec2<u32>(position.x, position.y) - vec2<u32>(center.x, center.y));
-    let d = vec2<f32>(di) / ONE * vec2<f32>(2.0 * PI, -2.0 * PI);
+    let dx = bitcast<i32>((position.x - center.x) << 1u) >> 1u;
+    let dy = bitcast<i32>(position.y - center.y);
+    let d = vec2<f32>(f32(dx), f32(dy)) / ONE * vec2<f32>(2.0 * PI, -2.0 * PI);
 
     let m0 = mercator_rad(center.y);
     let lat0 = atan(sinh(m0));
