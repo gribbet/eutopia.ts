@@ -5,6 +5,7 @@ export type TileMapBuffer = ReturnType<typeof createTileMapBuffer>;
 
 export const createTileMapBuffer = (device: GPUDevice) => {
   const size = 4096;
+  const mask = size - 1;
   const buffer = createDataBuffer(
     device,
     GPUBufferUsage.STORAGE,
@@ -43,7 +44,7 @@ export const createTileMapBuffer = (device: GPUDevice) => {
 
   const set = (xyz: Vec3, index: number) => {
     let i = hash(xyz);
-    for (; ; i = (i + 1) % size) {
+    for (; ; i = (i + 1) & mask) {
       const { xyz: next } = getEntry(i) ?? {};
       if (!next || equals(xyz, next)) break;
     }
@@ -51,7 +52,7 @@ export const createTileMapBuffer = (device: GPUDevice) => {
     if (index >= 0) setEntry(i, xyz, index);
     else if (getEntry(i)) {
       clearEntry(i);
-      for (let j = (i + 1) % size; getEntry(j); j = (j + 1) % size) {
+      for (let j = (i + 1) & mask; getEntry(j); j = (j + 1) & mask) {
         const { xyz, index = 0 } = getEntry(j) ?? {};
         clearEntry(j);
         if (xyz) set(xyz, index);
@@ -64,7 +65,7 @@ export const createTileMapBuffer = (device: GPUDevice) => {
     const p2 = 19349663;
     const p3 = 83492791;
     const h = (Math.imul(x, p1) ^ Math.imul(y, p2) ^ Math.imul(z, p3)) >>> 0;
-    return h % size;
+    return h & mask;
   };
 
   return { set, clear, update, buffer };

@@ -99,9 +99,18 @@ fn tile_split_threshold(imagery_textures: texture_2d_array<f32>) -> f32 {
     return f32(max(256u, max(size.x, size.y))) * sqrt(2.0) * 1.25;
 }
 
+fn tile_pixel_size(y: f32, tile_size: f32, local: vec3<f32>, camera: vec3<f32>, focal_px: f32) -> f32 {
+    let dist = length(camera - local);
+    if dist <= 0.0 {
+        return 1e9;
+    }
+    let cos_lat = 1.0 / cosh((y / ONE - 0.5) * (2.0 * PI));
+    return (tile_size / ONE) * CIRCUMFERENCE * cos_lat * (focal_px / dist);
+}
+
 fn sample_elevation(elevation_textures: texture_2d_array<f32>, tile: vec3<u32>, uv: vec2<f32>, index: vec2<u32>) -> f32 {
     if index.x == 0xffffffffu {
-        return 0.0;
+        return view.center.z;
     }
     let k = 1u << index.y;
     let size = textureDimensions(elevation_textures);

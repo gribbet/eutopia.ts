@@ -128,7 +128,7 @@ export const createTextureLoader = ({ device }: { device: GPUDevice }) => {
 
   const update = (encoder: GPUCommandEncoder) => {
     if (!mipmapper.ready) return;
-    loads.splice(0, 24).forEach(entry => upload(entry, encoder));
+    loads.splice(0, 16).forEach(entry => upload(entry, encoder));
   };
 
   return { load, copy, update };

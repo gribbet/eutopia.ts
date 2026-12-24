@@ -183,13 +183,17 @@ const createMesh = (device: GPUDevice, resolution: number) => {
     new Uint32Array(vertices),
   );
 
-  const indices = Array.from({ length: count }, (_, x) =>
-    Array.from({ length: count }, (_, y) => {
-      const i = y * (count + 1) + x;
-      const [a, b, c, d] = [i, i + 1, i + count + 1, i + count + 2];
-      return (x + y) & 1 ? [a, b, c, b, d, c] : [a, d, c, a, b, d];
-    }).flat(),
-  ).flat();
+  const band = 8;
+  const indices = Array.from({ length: Math.ceil(count / band) }, (_, strip) =>
+    Array.from({ length: count }, (_, y) =>
+      Array.from({ length: Math.min(band, count - strip * band) }, (_, dx) => {
+        const x = strip * band + dx;
+        const i = y * (count + 1) + x;
+        const [a, b, c, d] = [i, i + 1, i + count + 1, i + count + 2];
+        return (x + y) & 1 ? [a, b, c, b, d, c] : [a, d, c, a, b, d];
+      }),
+    ),
+  ).flat(3);
   const indicesBuffer = createDataBuffer(
     device,
     GPUBufferUsage.INDEX,

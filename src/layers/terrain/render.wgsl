@@ -40,8 +40,8 @@ fn vertex(input: VertexIn) -> VertexOut {
     let offset = vec2<u32>(round(uv * tile_size));
     let xy = tile_xy + offset;
     let base = transform(Position(xy.x, xy.y, view.center.z), view.center);
-    let alt = morphed_elevation(tile, index, uv, xy, tile_size, base);
     let normal = base / (RADIUS + view.center.z) + vec3<f32>(0.0, 0.0, 1.0);
+    let alt = morphed_elevation(tile, index, uv, xy, tile_size, base, normal);
     let surface = base + normal * (alt - view.center.z);
     let local = surface + normal * select(0.0, skirt_offset(surface, normal, tile_size), input.uvw.z > 0u);
     output.position = clip_position(view.projection * vec4<f32>(local, 1.0));
@@ -82,15 +82,13 @@ fn pick(input: VertexOut) -> PickOutput {
 }
 
 fn tile_morph(xy: vec2<u32>, tile_size: f32, local: vec3<f32>) -> f32 {
-    let w = (view.projection * vec4<f32>(local, 1.0)).w;
-    if w <= 0.0 {
-        return 0.0;
-    }
+    let rows = transpose(view.projection);
+    let camera = -rows[3].xyz * rows[3].w;
     let pixel_scale = max(round(view.screen_size.y * min(device_pixel_ratio, 2.0)), 1.0) * 0.5;
-    let focal_px = length(vec3<f32>(view.projection[0].y, view.projection[1].y, view.projection[2].y)) * pixel_scale;
-    let cos_lat = 1.0 / cosh((f32(xy.y) / ONE - 0.5) * (2.0 * PI));
-    let tile_px = (tile_size / ONE) * CIRCUMFERENCE * cos_lat * focal_px / w;
-    return smoothstep(0.0, 1.0, log2(tile_split_threshold(imagery_textures) / tile_px));
+    let focal_px = length(rows[1].xyz) * pixel_scale;
+    let tile_px = tile_pixel_size(f32(xy.y), tile_size, local, camera, focal_px);
+    let t = log2(tile_split_threshold(imagery_textures) / tile_px);
+    return clamp((t - 0.25) / 0.45, 0.0, 1.0);
 }
 
 fn morphed_elevation(
@@ -99,10 +97,11 @@ fn morphed_elevation(
     uv: vec2<f32>,
     xy: vec2<u32>,
     tile_size: f32,
-    local: vec3<f32>,
+    base: vec3<f32>,
+    normal: vec3<f32>,
 ) -> f32 {
     if index.x == 0xffffffffu {
-        return 0.0;
+        return view.center.z;
     }
     let alt = sample_elevation(elevation_textures, tile, uv, index);
     let grid = vec2<u32>(round(uv * uniforms.resolution));
@@ -110,7 +109,7 @@ fn morphed_elevation(
     if all(odd == vec2<u32>(0u)) {
         return alt;
     }
-    let morph = tile_morph(xy, tile_size, local);
+    let morph = tile_morph(xy, tile_size, base + normal * (alt - view.center.z));
     if morph <= 0.0 {
         return alt;
     }

@@ -89,7 +89,7 @@ const workerMain = () => {
   let active = 0;
   const queue: (() => void)[] = [];
   const acquire = async (run: () => Promise<void>) => {
-    if (active >= 8) await new Promise<void>(_ => queue.push(_));
+    if (active >= 4) await new Promise<void>(_ => queue.push(_));
     else active++;
     try {
       await run();
