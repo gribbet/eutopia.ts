@@ -245,9 +245,9 @@ export const slerp = (from: Vec4, to: Vec4, t: number): Vec4 => {
 // Picking
 // ---------------------------------------------------------------------------
 
-// Given a screen pixel (px, py), intersect the camera ray with the horizontal
-// plane at the given altitude (meters) and return the world position.
-// Returns undefined if the ray is parallel to or pointing away from the plane.
+// Given a screen pixel (px, py), intersect the camera ray with the sphere
+// at the given altitude (meters) and return the world position.
+// Returns undefined if the ray does not intersect the sphere.
 export const pickFlat = (
   px: number,
   py: number,
@@ -259,11 +259,10 @@ export const pickFlat = (
   const [yaw, pitch, roll] = orientation;
   const [width, height] = size;
   if (width === 0 || height === 0) return undefined;
-  const [, , centerAlt] = center;
+  const [centerLon, centerLat, centerAlt] = center;
 
-  const fov = degreesToRadians(fieldOfView);
-  const fieldScale = Math.tan(Math.PI / 8) / Math.tan(fov / 2);
-  const d = distance * fieldScale;
+  const tanHalfFov = Math.tan(degreesToRadians(fieldOfView) / 2);
+  const d = (distance * Math.tan(Math.PI / 8)) / tanHalfFov;
 
   const sinRoll = Math.sin(roll);
   const cosRoll = Math.cos(roll);
@@ -275,40 +274,53 @@ export const pickFlat = (
   // Camera ENU position = Rz(yaw) * Rx(-pitch) * Ry(-roll) * [0, 0, d]
   const c1x = -sinRoll * d;
   const c1y = sinPitch * cosRoll * d;
-  const c1z = cosPitch * cosRoll * d;
   const camX = cosYaw * c1x - sinYaw * c1y;
   const camY = sinYaw * c1x + cosYaw * c1y;
-  const camZ = c1z;
+  const camZ = cosPitch * cosRoll * d;
 
-  // Ray direction from pixel in view space, then rotate to ENU
-  const nx = (2 * px) / width - 1;
-  const ny = 1 - (2 * py) / height;
-  const aspect = width / height;
-  const tanHalfFov = Math.tan(fov / 2);
-  const rvx = nx * aspect * tanHalfFov;
-  const rvy = ny * tanHalfFov;
-  const rvz = -1;
+  // Unit ray direction in view space, then rotate to ENU
+  const nx = ((2 * px) / width - 1) * (width / height) * tanHalfFov;
+  const ny = (1 - (2 * py) / height) * tanHalfFov;
+  const invLen = 1 / Math.hypot(nx, ny, 1);
+  const rvx = nx * invLen;
+  const rvy = ny * invLen;
+  const rvz = -invLen;
 
-  // Apply Ry(-roll)
   const r1x = cosRoll * rvx - sinRoll * rvz;
-  const r1y = rvy;
   const r1z = sinRoll * rvx + cosRoll * rvz;
+  const r2y = cosPitch * rvy + sinPitch * r1z;
+  const rdx = cosYaw * r1x - sinYaw * r2y;
+  const rdy = sinYaw * r1x + cosYaw * r2y;
+  const rdz = -sinPitch * rvy + cosPitch * r1z;
 
-  // Apply Rx(-pitch)
-  const r2x = r1x;
-  const r2y = cosPitch * r1y + sinPitch * r1z;
-  const r2z = -sinPitch * r1y + cosPitch * r1z;
+  const oz = camZ + earthRadius + centerAlt;
+  const b = camX * rdx + camY * rdy + oz * rdz;
+  const c =
+    camX * camX +
+    camY * camY +
+    (camZ + centerAlt - altitude) * (oz + earthRadius + altitude);
+  const disc = b * b - c;
+  if (disc < 0 || c * b >= 0) return undefined;
 
-  // Apply Rz(yaw)
-  const rdx = cosYaw * r2x - sinYaw * r2y;
-  const rdy = sinYaw * r2x + cosYaw * r2y;
-  const rdz = r2z;
+  const t = Math.abs(c) / (Math.abs(b) + Math.sqrt(disc));
+  const lx = camX + t * rdx;
+  const ly = camY + t * rdy;
+  const rz = oz + t * rdz;
 
-  if (Math.abs(rdz) < 1e-10) return undefined;
-  const t = (altitude - centerAlt - camZ) / rdz;
-  if (t < 0) return undefined;
+  const lat0 = degreesToRadians(centerLat);
+  const sinLat0 = Math.sin(lat0);
+  const cosLat0 = Math.cos(lat0);
+  const u = cosLat0 * rz - sinLat0 * ly;
 
-  return move(center, [camX + t * rdx, camY + t * rdy, altitude - centerAlt]);
+  return [
+    wrapDegDelta(centerLon + radiansToDegrees(Math.atan2(lx, u))),
+    clampLat(
+      radiansToDegrees(
+        Math.atan2(sinLat0 * rz + cosLat0 * ly, Math.hypot(lx, u)),
+      ),
+    ),
+    altitude,
+  ];
 };
 
 export const zoomAt = (view: View, target: Vec3, factor: number): View => {
