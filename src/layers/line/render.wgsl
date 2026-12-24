@@ -34,12 +34,6 @@ struct VertexOut {
     @location(6) outline: vec4<f32>,
 };
 
-fn pixels_per_unit(local: vec3<f32>) -> f32 {
-    let f = length(vec3(view.projection[0][1], view.projection[1][1], view.projection[2][1]));
-    let clip_pos = view.projection * vec4(local, 1.0);
-    return f * view.screen_size.y * 0.5 / max(abs(clip_pos.w), 1e-6);
-}
-
 fn screen_direction(clip_current: vec4<f32>, local_delta: vec3<f32>) -> vec2<f32> {
     let local_length = length(local_delta);
     if local_length <= 0.0 { return vec2<f32>(0.0); }

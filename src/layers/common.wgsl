@@ -32,6 +32,12 @@ fn clip_position(clip: vec4<f32>) -> vec4<f32> {
     );
 }
 
+fn pixels_per_unit(local: vec3<f32>) -> f32 {
+    let focal = length(vec3(view.projection[0][1], view.projection[1][1], view.projection[2][1]));
+    let clip = view.projection * vec4(local, 1.0);
+    return focal * view.screen_size.y * 0.5 / max(abs(clip.w), 1e-6);
+}
+
 fn transform(position: Position, center: Position) -> vec3<f32> {
     let dx = bitcast<i32>((position.x - center.x) << 1u) >> 1u;
     let dy = bitcast<i32>(position.y - center.y);

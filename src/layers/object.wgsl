@@ -53,12 +53,6 @@ fn compute_local_basis(position: Position, center: Position) -> mat3x3<f32> {
     return mat3x3<f32>(north, cross(up, north), up);
 }
 
-fn compute_pixels_per_unit(origin: vec3<f32>) -> f32 {
-    let f = length(vec3(view.projection[0][1], view.projection[1][1], view.projection[2][1]));
-    let clip_pos = view.projection * vec4(origin, 1.0);
-    return f * view.screen_size.y * 0.5 / clip_pos.w;
-}
-
 fn compute_scale(instance: Instance, pixels_per_unit: f32) -> f32 {
     var s = instance.scale;
     s = select(s, max(s, instance.min_scale_pixels / pixels_per_unit), instance.min_scale_pixels > 0.0);
@@ -77,8 +71,7 @@ fn vertex(
     let instance = instances[instance_index];
 
     let origin = transform(instance.position, view.center);
-    let pixels_per_unit = compute_pixels_per_unit(origin);
-    let s = compute_scale(instance, pixels_per_unit);
+    let s = compute_scale(instance, pixels_per_unit(origin));
 
     let basis = compute_local_basis(instance.position, view.center);
     let local = origin + basis * rotate_quat(position * s, instance.orientation);
