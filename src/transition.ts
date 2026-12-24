@@ -116,9 +116,13 @@ export const createViewTransition = transition<View>(
       return target;
 
     const q = expQ(time);
-    const flying =
-      centerDistance > Math.max(1000, current.distance, target.distance);
-    const targetDistance = Math.max(target.distance, centerDistance);
+    const viewDistance =
+      Math.max(current.distance, target.distance) /
+      Math.max(Math.cos(currentPitch), 0.05);
+    const flying = centerDistance > Math.max(1000, viewDistance);
+    const targetDistance = flying
+      ? centerDistance
+      : Math.max(target.distance, Math.min(current.distance, centerDistance));
     const distance = Math.exp(
       lerp(Math.log(current.distance), Math.log(targetDistance), q),
     );
