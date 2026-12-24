@@ -91,13 +91,13 @@ export const createOutliner = (context: Context) => {
     storeOp: "discard",
   });
 
-  const render = (encoder: GPUCommandEncoder) => {
+  const render = (encoder: GPUCommandEncoder, view: GPUTextureView) => {
     const pipeline_ = pipeline();
     if (!pipeline_) return;
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
-          view: context.context.getCurrentTexture().createView(),
+          view,
           loadOp: "load",
           storeOp: "store",
         },

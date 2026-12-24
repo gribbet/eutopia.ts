@@ -32,12 +32,12 @@ export const createRenderer = (context: Context) => {
 
   type Renderer = (pass: GPURenderPassEncoder) => void;
   const render = (encoder: GPUCommandEncoder, draw: Renderer) => {
-    const canvasView = context.context.getCurrentTexture().createView();
+    const view = context.context.getCurrentTexture().createView();
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
           view: renderView(),
-          resolveTarget: canvasView,
+          resolveTarget: view,
           loadOp: "clear",
           storeOp: "discard",
         },
@@ -57,7 +57,7 @@ export const createRenderer = (context: Context) => {
     draw(pass);
     pass.end();
 
-    outliner.render(encoder);
+    outliner.render(encoder, view);
   };
 
   return {
