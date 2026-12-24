@@ -1,4 +1,4 @@
-import { $, effect, resolve } from "signaloits";
+import { $, resolve } from "signaloits";
 
 import { createDataBuffer } from "../../buffer";
 import { createLayerType } from "../../common";
@@ -25,7 +25,7 @@ export type TerrainProps = PickHandlers &
 
 export const terrain = createLayerType<TerrainProps>(
   (context, { imageryUrl, elevationUrl, pickable = true, ...props }) => {
-    const { device, pickRegistry, devicePixelRatio, size, view } = context;
+    const { device, pickRegistry } = context;
 
     const maxTiles = 1024;
     const tilesBuffer = createDataBuffer(
@@ -74,14 +74,13 @@ export const terrain = createLayerType<TerrainProps>(
     });
 
     const computePipeline = createComputePipeline({
-      device,
+      context,
       tilesBuffer,
       countBuffer,
-      imageryMapBuffer: imageryMap.buffer,
-      elevationMapBuffer: elevationMap.buffer,
+      imageryMap,
+      elevationMap,
       elevationTextures,
       imageryTextures,
-      devicePixelRatio,
     });
 
     const renderPipeline = createRenderPipeline({
@@ -94,27 +93,10 @@ export const terrain = createLayerType<TerrainProps>(
       ...props,
     });
 
-    let dirty = true;
-    let computed = false;
-
-    effect(() => {
-      resolve(view);
-      size();
-      imageryTextures();
-      elevationTextures();
-      dirty = true;
-    });
-
-    const compute = (pass: GPUComputePassEncoder) => {
-      if (!dirty) return;
-      if (!computePipeline.compute(pass)) return;
-      dirty = false;
-      computed = true;
-    };
+    const { compute } = computePipeline;
 
     const update = (encoder: GPUCommandEncoder) => {
-      if (imageryMap.update()) dirty = true;
-      if (elevationMap.update()) dirty = true;
+      computePipeline.update(encoder);
       renderPipeline.update(encoder);
     };
 
@@ -123,8 +105,6 @@ export const terrain = createLayerType<TerrainProps>(
     const postFrame = () => void updateTiles();
 
     const updateTiles = async () => {
-      if (!computed || computePipeline.reading) return;
-      computed = false;
       const tiles = await computePipeline.read();
       if (!tiles) return;
       elevation().ensure(tiles);

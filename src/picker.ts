@@ -85,7 +85,7 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   };
 
   const queue: PickRequest[] = [];
-  let pending: PickRequest | undefined;
+  let pending: [GPUBuffer, PickRequest] | undefined;
 
   const pick = (xy: Vec2) => {
     const existing = queue.find(_ => vec2Equal(_.xy, xy));
@@ -99,13 +99,18 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     encoder: GPUCommandEncoder,
     render: (_: GPURenderPassEncoder) => void,
   ) => {
-    if (queue.length === 0 || available.size === 0) return;
+    if (pending || queue.length === 0 || available.size === 0) return;
 
     const [width, height] = size();
     if (width === 0 || height === 0) return;
 
+    const [buffer] = available;
+    if (!buffer) return;
+
     const request = queue.shift();
     if (!request) return;
+
+    available.delete(buffer);
 
     const { xy } = request;
     const [x, y] = xy;
@@ -156,36 +161,31 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     render(pass);
     pass.end();
 
-    pending = request;
+    encoder.copyTextureToBuffer(
+      { texture: xyTexture },
+      { buffer, offset: xyReadOffset, bytesPerRow: readStride },
+      [1, 1, 1],
+    );
+    encoder.copyTextureToBuffer(
+      { texture: zTexture },
+      { buffer, offset: zReadOffset, bytesPerRow: readStride },
+      [1, 1, 1],
+    );
+    encoder.copyTextureToBuffer(
+      { texture: idTexture },
+      { buffer, offset: idReadOffset, bytesPerRow: readStride },
+      [1, 1, 1],
+    );
+
+    pending = [buffer, request];
   };
 
   const read = async () => {
     if (!pending) return;
-    const [buffer] = available;
-    if (!buffer) return;
-    const { resolve, reject } = pending;
+    const [buffer, { resolve, reject }] = pending;
     pending = undefined;
-    available.delete(buffer);
 
     try {
-      const encoder = device.createCommandEncoder();
-      encoder.copyTextureToBuffer(
-        { texture: xyTexture },
-        { buffer, offset: xyReadOffset, bytesPerRow: readStride },
-        [1, 1, 1],
-      );
-      encoder.copyTextureToBuffer(
-        { texture: zTexture },
-        { buffer, offset: zReadOffset, bytesPerRow: readStride },
-        [1, 1, 1],
-      );
-      encoder.copyTextureToBuffer(
-        { texture: idTexture },
-        { buffer, offset: idReadOffset, bytesPerRow: readStride },
-        [1, 1, 1],
-      );
-      device.queue.submit([encoder.finish()]);
-
       await buffer.mapAsync(GPUMapMode.READ);
       try {
         const [x = 0, y = 0] = new Uint32Array(

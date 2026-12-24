@@ -1,31 +1,32 @@
-import { $ } from "signaloits";
+import { $, effect, resolve } from "signaloits";
 import type { Signal } from "signaloits";
 
 import { createBuffer, createDataBuffer } from "../../buffer";
 import { viewLayout } from "../../common";
+import type { Context } from "../../context";
 import { createComputePipelineAsync } from "../../pipeline";
 import commonShader from "../common.wgsl";
 import computeShader from "./compute.wgsl";
+import type { TileMapBuffer } from "./tile-map-buffer";
 
 export const createComputePipeline = ({
-  device,
+  context,
   tilesBuffer,
   countBuffer,
-  elevationMapBuffer,
-  imageryMapBuffer,
+  elevationMap,
+  imageryMap,
   elevationTextures,
   imageryTextures,
-  devicePixelRatio,
 }: {
-  device: GPUDevice;
+  context: Context;
   tilesBuffer: GPUBuffer;
   countBuffer: GPUBuffer;
-  imageryMapBuffer: GPUBuffer;
-  elevationMapBuffer: GPUBuffer;
+  imageryMap: TileMapBuffer;
+  elevationMap: TileMapBuffer;
   elevationTextures: Signal<GPUTexture>;
   imageryTextures: Signal<GPUTexture>;
-  devicePixelRatio: number;
 }) => {
+  const { device, devicePixelRatio, size, view } = context;
   const shader = `${commonShader}\n${computeShader}`;
   const layout = device.createBindGroupLayout({
     entries: [
@@ -93,8 +94,8 @@ export const createComputePipeline = ({
       entries: [
         { binding: 0, resource: { buffer: tilesBuffer } },
         { binding: 1, resource: { buffer: countBuffer } },
-        { binding: 2, resource: { buffer: imageryMapBuffer } },
-        { binding: 3, resource: { buffer: elevationMapBuffer } },
+        { binding: 2, resource: { buffer: imageryMap.buffer } },
+        { binding: 3, resource: { buffer: elevationMap.buffer } },
         {
           binding: 4,
           resource: elevationTextures().createView({ dimension: "2d-array" }),
@@ -107,27 +108,44 @@ export const createComputePipeline = ({
     }),
   );
 
-  let reading = false;
+  let dirty = true;
+  let computed = false;
+  let copied = false;
+
+  effect(() => {
+    resolve(view);
+    size();
+    imageryTextures();
+    elevationTextures();
+    dirty = true;
+  });
 
   const compute = (pass: GPUComputePassEncoder) => {
+    if (!dirty) return;
     const pipeline_ = pipeline();
-    if (!pipeline_) return false;
+    if (!pipeline_) return;
     pass.setPipeline(pipeline_);
     pass.setBindGroup(1, bindGroup());
     pass.dispatchWorkgroups(1);
-    return true;
+    dirty = false;
+    computed = true;
+  };
+
+  const update = (encoder: GPUCommandEncoder) => {
+    if (imageryMap.update()) dirty = true;
+    if (elevationMap.update()) dirty = true;
+    if (!computed || copied || buffer.mapState !== "unmapped") return;
+    computed = false;
+    copied = true;
+    encoder.copyBufferToBuffer(tilesBuffer, 0, buffer, 0, buffer.size);
+    encoder.copyBufferToBuffer(countBuffer, 0, countReadBuffer, 0, 4);
   };
 
   const read = async () => {
-    if (reading) return;
-    reading = true;
+    if (!copied) return;
+    copied = false;
 
     try {
-      const encoder = device.createCommandEncoder();
-      encoder.copyBufferToBuffer(tilesBuffer, 0, buffer, 0, buffer.size);
-      encoder.copyBufferToBuffer(countBuffer, 0, countReadBuffer, 0, 4);
-      device.queue.submit([encoder.finish()]);
-
       await Promise.all([
         countReadBuffer.mapAsync(GPUMapMode.READ),
         buffer.mapAsync(GPUMapMode.READ),
@@ -143,15 +161,12 @@ export const createComputePipeline = ({
     } finally {
       countReadBuffer.unmap();
       buffer.unmap();
-      reading = false;
     }
   };
 
   return {
     compute,
+    update,
     read,
-    get reading() {
-      return reading;
-    },
   };
 };
