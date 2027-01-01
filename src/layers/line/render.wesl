@@ -1,3 +1,8 @@
+import super::super::base::{
+    PickOutput, Position, RenderOutput, clip_position, pick_output, pixels_per_unit, transform,
+    unpremultiply, view,
+};
+
 struct VertexIn {
     position: Position,
     flags: u32,

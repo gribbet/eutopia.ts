@@ -4,7 +4,6 @@ import type { Properties, Signal } from "signaloits";
 import { alphaBlend, viewLayout } from "../common";
 import type { Context } from "../context";
 import { createRenderPipelineAsync } from "../pipeline";
-import commonShader from "./common.wgsl";
 
 export type CommonLayerProps = {
   depth?: boolean;
@@ -83,7 +82,7 @@ export const createLayerRenderer = ({
     };
   });
 
-  const module = device.createShaderModule({ code: commonShader + shader });
+  const module = device.createShaderModule({ code: shader });
 
   const pipeline = createRenderPipelineAsync(
     device,
@@ -120,11 +119,7 @@ export const createLayerRenderer = ({
       fragment: {
         module,
         entryPoint: "pick",
-        targets: [
-          { format: "rg32uint" },
-          { format: "r32float" },
-          { format: "r32uint" },
-        ],
+        targets: [{ format: "rgba32float" }, { format: "r32uint" }],
       },
       multisample: { count: 1 },
     })),

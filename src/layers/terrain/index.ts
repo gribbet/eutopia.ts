@@ -1,4 +1,4 @@
-import { $, resolve } from "signaloits";
+import { $, effect, resolve } from "signaloits";
 
 import { createDataBuffer } from "../../buffer";
 import { createLayerType } from "../../common";
@@ -7,8 +7,10 @@ import {
   imageryMaxZoom,
   terrainDownsample,
 } from "../../configuration";
-import type { Vec4 } from "../../model";
+import { degreesToRadians, radiansToDegrees } from "../../math";
+import type { Vec2, Vec4 } from "../../model";
 import type { PickHandlers } from "../../pick-registry";
+import { buffer, f32, struct, vec2u } from "../../storage";
 import type { CommonLayerProps } from "../common";
 import { createComputePipeline } from "./compute";
 import { createRenderPipeline } from "./render";
@@ -25,7 +27,7 @@ export type TerrainProps = PickHandlers &
 
 export const terrain = createLayerType<TerrainProps>(
   (context, { imageryUrl, elevationUrl, pickable = true, ...props }) => {
-    const { device, pickRegistry } = context;
+    const { device, pickRegistry, view } = context;
 
     const maxTiles = 1024;
     const tilesBuffer = createDataBuffer(
@@ -39,6 +41,16 @@ export const terrain = createLayerType<TerrainProps>(
       GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
       new Uint32Array([0]),
     );
+
+    const center = buffer(struct({ xy: vec2u(), altitude: f32() }), device, {
+      usage: GPUBufferUsage.UNIFORM,
+    });
+    const centerBuffer = center.buffer();
+    effect(() => {
+      const [lon, lat, altitude] = resolve(view).center;
+      center.value.xy = mercatorFromLonLat(lon, lat);
+      center.value.altitude = altitude;
+    });
 
     const imageryMap = createTileMapBuffer(device);
 
@@ -77,6 +89,7 @@ export const terrain = createLayerType<TerrainProps>(
       context,
       tilesBuffer,
       countBuffer,
+      centerBuffer,
       imageryMap,
       elevationMap,
       elevationTextures,
@@ -87,6 +100,7 @@ export const terrain = createLayerType<TerrainProps>(
       context,
       tilesBuffer,
       countBuffer,
+      centerBuffer,
       imageryTextures,
       elevationTextures,
       pickId,
@@ -96,6 +110,7 @@ export const terrain = createLayerType<TerrainProps>(
     const { compute } = computePipeline;
 
     const update = (encoder: GPUCommandEncoder) => {
+      center.flush();
       computePipeline.update(encoder);
       renderPipeline.update(encoder);
     };
@@ -120,3 +135,16 @@ export const terrain = createLayerType<TerrainProps>(
     };
   },
 );
+
+const maxMercatorLat = radiansToDegrees(Math.atan(Math.sinh(Math.PI)));
+
+const mercatorFromLonLat = (lon: number, lat: number): Vec2 => {
+  const clamped = Math.max(-maxMercatorLat, Math.min(maxMercatorLat, lat));
+  const latRad = degreesToRadians(clamped);
+  const mx = (lon + 180) / 360;
+  const my = 0.5 - Math.log(Math.tan(Math.PI / 4 + latRad / 2)) / (Math.PI * 2);
+  return [
+    Math.round(mx * 2 ** 31) & 0x7fffffff,
+    Math.min(0x7fffffff, Math.max(1, Math.round(my * 2 ** 31))),
+  ];
+};

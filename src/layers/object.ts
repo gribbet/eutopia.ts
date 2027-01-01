@@ -16,7 +16,7 @@ import {
 } from "../storage";
 import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";
-import shader from "./object.wgsl";
+import shader from "./object.wesl?static";
 
 export type Vertex = {
   position: Vec3;

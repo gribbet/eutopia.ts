@@ -1,36 +1,41 @@
-@group(1) @binding(0) var<storage, read_write> tiles: array<Tile>;
-@group(1) @binding(1) var<storage, read_write> count: atomic<u32>;
-@group(1) @binding(2) var<storage, read> imagery_map: array<MapEntry>;
-@group(1) @binding(3) var<storage, read> elevation_map: array<MapEntry>;
-@group(1) @binding(4) var elevation_textures: texture_2d_array<f32>;
-@group(1) @binding(5) var imagery_textures: texture_2d_array<f32>;
-
-override device_pixel_ratio: f32 = 1.0;
+import super::super::base::{RADIUS, view};
+import super::base::{
+    EMPTY, MercatorPosition, Tile, camera_local, decode_elevation, focal_pixels, tile_pixel_size,
+    tile_split_threshold, transform_mercator,
+};
 
 const WORKGROUP_SIZE = 64u;
 const QUEUE_SIZE = 1000u;
-const EMPTY = 0xffffffffu;
 
-var<workgroup> queues: array<array<vec2<u32>, QUEUE_SIZE>, 2>;
-var<workgroup> level_count: u32;
-var<workgroup> next_level_count: atomic<u32>;
+override device_pixel_ratio: f32 = 1.0;
 
 struct MapEntry {
     key: vec3<u32>,
     value: u32,
 }
 
+@group(1) @binding(0) var<storage, read_write> tiles: array<Tile>;
+@group(1) @binding(1) var<storage, read_write> count: atomic<u32>;
+@group(1) @binding(2) var<storage, read> imagery_map: array<MapEntry>;
+@group(1) @binding(3) var<storage, read> elevation_map: array<MapEntry>;
+@group(1) @binding(4) var elevation_textures: texture_2d_array<f32>;
+@group(1) @binding(5) var imagery_textures: texture_2d_array<f32>;
+@group(1) @binding(6) var<uniform> center_mercator: MercatorPosition;
+
+var<workgroup> queues: array<array<vec2<u32>, QUEUE_SIZE>, 2>;
+var<workgroup> level_count: u32;
+var<workgroup> next_level_count: atomic<u32>;
+
 @compute @workgroup_size(64)
 fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
     let lid = local_id.x;
-    let pixel_scale = max(round(view.screen_size.y * min(device_pixel_ratio, 2.0)), 1.0) * 0.5;
-    let sphere_offset = vec3<f32>(0.0, 0.0, RADIUS + view.center.z);
+    let sphere_offset = vec3<f32>(0.0, 0.0, RADIUS + center_mercator.altitude);
     let rows = transpose(view.projection);
     let planes = frustum_planes(rows);
     let threshold = tile_split_threshold(imagery_textures);
-    let focal_px = length(rows[1].xyz) * pixel_scale;
-    let camera_local = -rows[3].xyz * rows[3].w;
-    let camera = camera_local + sphere_offset;
+    let focal_px = focal_pixels(rows, device_pixel_ratio);
+    let camera_pos = camera_local(rows);
+    let camera = camera_pos + sphere_offset;
     let camera_distance = length(camera);
 
     if lid == 0u {
@@ -65,7 +70,7 @@ fn main(@builtin(local_invocation_id) local_id: vec3<u32>) {
                 continue;
             }
 
-            if tile.z < 22u && should_subdivide(tile, bounds.center, camera_local, focal_px, threshold) && enqueue_children(tile, next_q) {
+            if tile.z < 22u && should_subdivide(tile, bounds.center, camera_pos, focal_px, threshold) && enqueue_children(tile, next_q) {
                 continue;
             }
 
@@ -139,7 +144,7 @@ fn should_subdivide(
     focal_px: f32,
     threshold: f32,
 ) -> bool {
-    let tile_size = f32(1u << (31u - tile.z));
+    let tile_size = exp2(-f32(tile.z));
     let mid_y = (f32(tile.y) + 0.5) * tile_size;
     return tile_pixel_size(mid_y, tile_size, center, camera_local, focal_px) > threshold;
 }
@@ -147,12 +152,12 @@ fn should_subdivide(
 fn sample_point(tile: vec3<u32>, uv: vec2<f32>, elev: vec2<u32>) -> vec3<f32> {
     let shift = 31u - tile.z;
     let xy = (tile.xy << vec2<u32>(shift)) + vec2<u32>(uv * f32(1u << shift));
-    return transform(Position(xy.x, xy.y, sample_alt(tile, uv, elev)), view.center);
+    return transform_mercator(MercatorPosition(xy, sample_alt(tile, uv, elev)), center_mercator);
 }
 
 fn sample_alt(tile: vec3<u32>, uv: vec2<f32>, elev: vec2<u32>) -> f32 {
     if elev.x == EMPTY {
-        return view.center.z;
+        return center_mercator.altitude;
     }
     let k = 1u << elev.y;
     let size = textureDimensions(elevation_textures);

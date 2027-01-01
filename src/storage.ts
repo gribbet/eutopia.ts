@@ -2,8 +2,8 @@ import { defer, signal } from "signaloits";
 import type { Signal } from "signaloits";
 
 import { createResizableBuffer } from "./buffer";
-import { mercatorFromLonLat } from "./math";
-import type { Mutable, Vec2, Vec3, Vec4 } from "./model";
+import { ecefFromPosition } from "./math";
+import type { Vec2, Vec3, Vec4 } from "./model";
 
 type Value<T> = {
   readonly kind: "value";
@@ -101,6 +101,12 @@ export const vec2f = (): Value<Vec2> =>
     v.setFloat32(o + 4, y, true);
   });
 
+export const vec2u = (): Value<Vec2> =>
+  createValue(8, 8, (v, o, [x, y]) => {
+    v.setUint32(o, x, true);
+    v.setUint32(o + 4, y, true);
+  });
+
 export const vec4f = (): Value<Vec4> =>
   createValue(16, 16, (v, o, [x, y, z, w]) => {
     v.setFloat32(o, x, true);
@@ -114,15 +120,19 @@ export const mat4f = (): Value<Float32Array> =>
     for (let i = 0; i < 16; i++) v.setFloat32(o + i * 4, m[i] ?? 0, true);
   });
 
-export const position = (): Value<Vec3> => {
-  const mercator: Mutable<Vec2> = [0, 0];
-  return createValue(4, 12, (view, offset, [lon, lat, alt]) => {
-    const [mx, my] = mercatorFromLonLat(lon, lat, mercator);
-    view.setUint32(offset, mx, true);
-    view.setUint32(offset + 4, my, true);
-    view.setFloat32(offset + 8, alt, true);
+export const position = (): Value<Vec3> =>
+  createValue(16, 32, (view, offset, value) => {
+    const [x, y, z] = ecefFromPosition(value);
+    const hx = Math.fround(x);
+    const hy = Math.fround(y);
+    const hz = Math.fround(z);
+    view.setFloat32(offset, hx, true);
+    view.setFloat32(offset + 4, hy, true);
+    view.setFloat32(offset + 8, hz, true);
+    view.setFloat32(offset + 16, x - hx, true);
+    view.setFloat32(offset + 20, y - hy, true);
+    view.setFloat32(offset + 24, z - hz, true);
   });
-};
 
 export const struct = <S extends StructFields>(fields: S): Struct<S> => {
   const offsets: Record<string, number> = {};

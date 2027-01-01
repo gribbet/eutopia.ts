@@ -38,7 +38,8 @@
     "@webgpu/types": "^0.1.74",
     "signaloits": "^2.1.2",
     "typescript": "^7.1.2",
-    "vite-plus": "^1.11.1"
+    "vite-plus": "^1.11.1",
+    "wesl-plugin": "^0.6.81"
   },
   "peerDependencies": {
     "signaloits": "^2"

@@ -1,3 +1,8 @@
+import super::base::{
+    PickOutput, Position, RenderOutput, clip_position, enu_basis, pick_output, pixels_per_unit,
+    transform, unpremultiply, view,
+};
+
 struct Instance {
     position: Position,
     orientation: vec4<f32>,
@@ -29,28 +34,10 @@ fn rotate_quat(v: vec3<f32>, q: vec4<f32>) -> vec3<f32> {
     return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v);
 }
 
-fn compute_local_basis(position: Position, center: Position) -> mat3x3<f32> {
-    let dx = bitcast<i32>((position.x - center.x) << 1u) >> 1u;
-    let d_lon = f32(dx) / ONE * (2.0 * PI);
-
-    var lat = atan(sinh((vec2<f32>(f32(position.y), f32(center.y)) / ONE - 0.5) * (-2.0 * PI)));
-    lat = select(lat, vec2<f32>(PI / 2.0, lat.y), position.y == 0);
-    lat = select(lat, vec2<f32>(-PI / 2.0, lat.y), position.y == 1u << 31);
-
-    let cos_lat = cos(lat);
-    let sin_lat = sin(lat);
-    let cos_d_lon = cos(d_lon);
-    let sin_d_lon = sin(d_lon);
-
-    let east = vec3<f32>(cos_d_lon, sin_lat.y * sin_d_lon, -cos_lat.y * sin_d_lon);
-    let up = vec3<f32>(
-        sin_d_lon * cos_lat.x,
-        cos_lat.y * sin_lat.x - sin_lat.y * cos_lat.x * cos_d_lon,
-        sin_lat.y * sin_lat.x + cos_lat.y * cos_lat.x * cos_d_lon,
-    );
-    let north = cross(up, east);
+fn compute_local_basis(position: Position) -> mat3x3<f32> {
+    let b = enu_basis(position);
     // X→North, Y→West (−East), Z→Up
-    return mat3x3<f32>(north, cross(up, north), up);
+    return transpose(enu_basis(view.center)) * mat3x3<f32>(b[1], -b[0], b[2]);
 }
 
 fn compute_scale(instance: Instance, pixels_per_unit: f32) -> f32 {
@@ -73,7 +60,7 @@ fn vertex(
     let origin = transform(instance.position, view.center);
     let s = compute_scale(instance, pixels_per_unit(origin));
 
-    let basis = compute_local_basis(instance.position, view.center);
+    let basis = compute_local_basis(instance.position);
     let local = origin + basis * rotate_quat(position * s, instance.orientation);
 
     var output: Vertex;

@@ -15,6 +15,8 @@ import {
 import type { Vec2, Vec3, View } from "./model";
 import type { World } from "./world";
 
+const minDistance = 0.01;
+
 export const createControl = ({
   element,
   world,
@@ -116,7 +118,8 @@ export const createControl = ({
     const { clientX, clientY, deltaY } = event;
     const current = view();
     const target = getZoomTarget(current, [clientX, clientY]);
-    setView(zoomAt(current, target, Math.exp(deltaY * 0.001)));
+    const factor = clampZoomFactor(current.distance, Math.exp(deltaY * 0.001));
+    setView(zoomAt(current, target, factor));
   };
 
   const preventDefault = (_: Event) => _.preventDefault();
@@ -152,7 +155,7 @@ const recenterAt = (current: View, position: Vec3): View => {
   return {
     ...current,
     center: position,
-    distance: distance - zCam / fieldScale,
+    distance: Math.max(minDistance, distance - zCam / fieldScale),
   };
 };
 
@@ -200,7 +203,11 @@ const pinch = (
   const currDist = Math.hypot(currDx, currDy);
   const next =
     prevDist > 1 && currDist > 1
-      ? zoomAt(current, target, prevDist / currDist)
+      ? zoomAt(
+          current,
+          target,
+          clampZoomFactor(current.distance, prevDist / currDist),
+        )
       : current;
 
   const deltaAngle = wrapRadDelta(
@@ -213,6 +220,9 @@ const pinch = (
     orientation: [yaw + deltaAngle, clampPitch(pitch + deltaPitch), roll],
   };
 };
+
+const clampZoomFactor = (distance: number, factor: number) =>
+  Math.max(minDistance / Math.max(distance, minDistance), factor);
 
 const clampPitch = (pitch: number) =>
   Math.max(-Math.PI / 2, Math.min(0, pitch));

@@ -1,4 +1,4 @@
-import shader from "./mipmapper.wgsl";
+import shader from "./mipmapper.wesl?static";
 import { createRenderPipelineAsync } from "./pipeline";
 
 export const createMipmapper = (device: GPUDevice) => {

@@ -15,7 +15,7 @@ import {
   vec4f,
 } from "../storage";
 import { createTextureGroup } from "../texture-group";
-import shader from "./billboard.wgsl";
+import shader from "./billboard.wesl?static";
 import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";
 

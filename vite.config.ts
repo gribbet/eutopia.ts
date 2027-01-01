@@ -1,4 +1,5 @@
 import { defineConfig } from "@gribbet/vite-config";
+import viteWesl from "wesl-plugin/vite";
 
 export default defineConfig({
   pack: {
@@ -9,8 +10,6 @@ export default defineConfig({
     dts: true,
     sourcemap: true,
     fixedExtension: false,
-    loader: {
-      ".wgsl": "text",
-    },
+    plugins: [viteWesl()],
   },
 });

@@ -20,7 +20,7 @@ import {
 import { createTextureGroup } from "../../texture-group";
 import { createLayerRenderer } from "../common";
 import type { CommonLayerProps } from "../common";
-import shader from "./render.wgsl";
+import shader from "./render.wesl?static";
 
 export type Line = PickHandlers & {
   vertices: readonly Vec3[];

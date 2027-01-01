@@ -1,3 +1,6 @@
+import super::super::base::{PickOutput, RADIUS, RenderOutput, pick_output};
+import super::base::{camera_position, fullscreen_ray, linear_to_srgb, local_sun, sphere_interval};
+
 struct VertexOut {
     @builtin(position) position: vec4<f32>,
     @location(0) ray: vec3<f32>,

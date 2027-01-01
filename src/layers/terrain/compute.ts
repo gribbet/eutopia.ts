@@ -5,14 +5,14 @@ import { createBuffer, createDataBuffer } from "../../buffer";
 import { viewLayout } from "../../common";
 import type { Context } from "../../context";
 import { createComputePipelineAsync } from "../../pipeline";
-import commonShader from "../common.wgsl";
-import computeShader from "./compute.wgsl";
+import shader from "./compute.wesl?static";
 import type { TileMapBuffer } from "./tile-map-buffer";
 
 export const createComputePipeline = ({
   context,
   tilesBuffer,
   countBuffer,
+  centerBuffer,
   elevationMap,
   imageryMap,
   elevationTextures,
@@ -21,13 +21,13 @@ export const createComputePipeline = ({
   context: Context;
   tilesBuffer: GPUBuffer;
   countBuffer: GPUBuffer;
+  centerBuffer: GPUBuffer;
   imageryMap: TileMapBuffer;
   elevationMap: TileMapBuffer;
   elevationTextures: Signal<GPUTexture>;
   imageryTextures: Signal<GPUTexture>;
 }) => {
   const { device, devicePixelRatio, size, view } = context;
-  const shader = `${commonShader}\n${computeShader}`;
   const layout = device.createBindGroupLayout({
     entries: [
       {
@@ -59,6 +59,11 @@ export const createComputePipeline = ({
         binding: 5,
         visibility: GPUShaderStage.COMPUTE,
         texture: { viewDimension: "2d-array" },
+      },
+      {
+        binding: 6,
+        visibility: GPUShaderStage.COMPUTE,
+        buffer: { type: "uniform" },
       },
     ],
   });
@@ -104,6 +109,7 @@ export const createComputePipeline = ({
           binding: 5,
           resource: imageryTextures().createView({ dimension: "2d-array" }),
         },
+        { binding: 6, resource: { buffer: centerBuffer } },
       ],
     }),
   );

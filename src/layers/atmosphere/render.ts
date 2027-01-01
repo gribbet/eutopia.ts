@@ -4,9 +4,8 @@ import type { Signal } from "signaloits";
 import type { Context } from "../../context";
 import { degreesToRadians } from "../../math";
 import { createLayerRenderer } from "../common";
-import commonShader from "./common.wgsl";
-import lightingWgsl from "./lighting.wgsl";
-import skyWgsl from "./sky.wgsl";
+import lightingShader from "./lighting.wesl?static";
+import skyShader from "./sky.wesl?static";
 
 export const createRenderPipeline = ({
   context,
@@ -18,8 +17,6 @@ export const createRenderPipeline = ({
   sky: GPUTexture;
 }) => {
   const { device } = context;
-  const skyShader = `${commonShader}\n${skyWgsl}`;
-  const lightingShader = `${commonShader}\n${lightingWgsl}`;
 
   const sampler = device.createSampler({
     addressModeU: "repeat",

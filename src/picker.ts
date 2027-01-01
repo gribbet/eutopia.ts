@@ -1,7 +1,9 @@
+import { resolve } from "signaloits";
+
 import { createBuffer, createDataBuffer } from "./buffer";
 import { viewLayout } from "./common";
 import type { Context } from "./context";
-import { lonLatFromMercator } from "./math";
+import { ecefFromPosition, positionFromEcef } from "./math";
 import type { Vec2, Vec3 } from "./model";
 import { createTexture } from "./texture";
 
@@ -14,22 +16,15 @@ export type PickResult = {
 
 export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   const readStride = 256;
-  const xyReadOffset = 0;
-  const zReadOffset = readStride;
-  const idReadOffset = readStride * 2;
+  const positionReadOffset = 0;
+  const idReadOffset = readStride;
   const readBufferCount = 3;
 
-  const { device, size, pixelSize } = context;
+  const { device, size, pixelSize, view } = context;
 
-  const xyTexture = createTexture(device, {
+  const positionTexture = createTexture(device, {
     size: [1, 1],
-    format: "rg32uint",
-    usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
-  });
-
-  const zTexture = createTexture(device, {
-    size: [1, 1],
-    format: "r32float",
+    format: "rgba32float",
     usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
   });
 
@@ -48,15 +43,14 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     usage: GPUTextureUsage.RENDER_ATTACHMENT,
   });
 
-  const xyView = xyTexture.createView();
-  const zView = zTexture.createView();
+  const positionView = positionTexture.createView();
   const idView = idTexture.createView();
   const depthView = depthTexture.createView();
 
   const available = new Set(
     Array.from({ length: readBufferCount }, () =>
       createBuffer(device, {
-        size: readStride * 3,
+        size: readStride * 2,
         usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
       }),
     ),
@@ -85,7 +79,9 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
   };
 
   const queue: PickRequest[] = [];
-  let pending: [GPUBuffer, PickRequest] | undefined;
+  let pending:
+    | { buffer: GPUBuffer; request: PickRequest; center: Vec3 }
+    | undefined;
 
   const pick = (xy: Vec2) => {
     const existing = queue.find(_ => vec2Equal(_.xy, xy));
@@ -134,12 +130,7 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     const pass = encoder.beginRenderPass({
       colorAttachments: [
         {
-          view: xyView,
-          loadOp: "clear",
-          storeOp: "store",
-        },
-        {
-          view: zView,
+          view: positionView,
           loadOp: "clear",
           storeOp: "store",
         },
@@ -162,13 +153,8 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
     pass.end();
 
     encoder.copyTextureToBuffer(
-      { texture: xyTexture },
-      { buffer, offset: xyReadOffset, bytesPerRow: readStride },
-      [1, 1, 1],
-    );
-    encoder.copyTextureToBuffer(
-      { texture: zTexture },
-      { buffer, offset: zReadOffset, bytesPerRow: readStride },
+      { texture: positionTexture },
+      { buffer, offset: positionReadOffset, bytesPerRow: readStride },
       [1, 1, 1],
     );
     encoder.copyTextureToBuffer(
@@ -177,26 +163,31 @@ export const createPicker = (context: Context, viewBuffer: GPUBuffer) => {
       [1, 1, 1],
     );
 
-    pending = [buffer, request];
+    pending = {
+      buffer,
+      request,
+      center: resolve(view).center,
+    };
   };
 
   const read = async () => {
     if (!pending) return;
-    const [buffer, { resolve, reject }] = pending;
+    const { buffer, request, center } = pending;
+    const { resolve: resolvePick, reject } = request;
     pending = undefined;
 
     try {
       await buffer.mapAsync(GPUMapMode.READ);
       try {
-        const [x = 0, y = 0] = new Uint32Array(
-          buffer.getMappedRange(xyReadOffset, 8),
+        const [dx = 0, dy = 0, dz = 0] = new Float32Array(
+          buffer.getMappedRange(positionReadOffset, 12),
         );
-        const [z = 0] = new Float32Array(buffer.getMappedRange(zReadOffset, 4));
         const [id = 0xffffffff] = new Uint32Array(
           buffer.getMappedRange(idReadOffset, 4),
         );
-        const [lon, lat] = lonLatFromMercator(x, y);
-        resolve({ position: [lon, lat, z], id });
+        const [cx, cy, cz] = ecefFromPosition(center);
+        const position = positionFromEcef([cx + dx, cy + dy, cz + dz]);
+        resolvePick({ position, id });
       } finally {
         buffer.unmap();
       }

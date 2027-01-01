@@ -1,3 +1,9 @@
+import super::super::base::{PI, PickOutput, RADIUS, RenderOutput, pick_output};
+import super::base::{
+    camera_position, fullscreen_ray, linear_to_srgb, local_sun, local_to_celestial,
+    sphere_interval,
+};
+
 // Scattering coefficients are per metre.
 const SKY_RADIUS = RADIUS + 100000.0;
 const SCALE_HEIGHT = vec2<f32>(8000.0, 1200.0);

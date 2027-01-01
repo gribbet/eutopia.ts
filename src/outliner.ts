@@ -1,7 +1,7 @@
 import { $ } from "signaloits";
 
 import type { Context } from "./context";
-import shader from "./outliner.wgsl";
+import shader from "./outliner.wesl?static";
 import { createRenderPipelineAsync } from "./pipeline";
 import { createTexture } from "./texture";
 

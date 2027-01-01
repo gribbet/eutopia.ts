@@ -9,7 +9,7 @@ A TypeScript WebGPU library for rendering interactive worlds.
 ## Why eutopia.ts?
 
 - **Native WebGPU**: Built directly on WebGPU with compute shaders for terrain LOD and elevation sampling.
-- **Planetary precision**: Fixed-point horizontal coordinates give sub-2 cm resolution at the equator without `f32` jitter.
+- **Planetary precision**: Sub-mm accuracy at planetary scale.
 - **Reactive scene graph**: Compose layers declaratively with fine-grained signals via [Signaloits](https://github.com/gribbet/signaloits).
 - **Minimal footprint**: Small, modular API with built-in view controls, picking, and transitions.
 

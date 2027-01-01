@@ -1,17 +1,10 @@
 import { defineConfig } from "vite-plus";
+import viteWesl from "wesl-plugin/vite";
 
 export default defineConfig({
   root: ".",
   base: "./",
-  plugins: [
-    {
-      name: "wgsl",
-      transform(code, id) {
-        if (id.endsWith(".wgsl"))
-          return `export default ${JSON.stringify(code)};`;
-      },
-    },
-  ],
+  plugins: [viteWesl({ weslToml: "../wesl.toml" })],
   resolve: {
     tsconfigPaths: true,
   },

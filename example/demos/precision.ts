@@ -5,27 +5,27 @@ import { outline, violet, white } from "../colors";
 import type { Demo } from "./model";
 
 const origin: Vec3 = [-87.5346, 17.316, 0];
-const marks = [0.2, 1, 10, 100, 1000];
+const marks = [0.001, 0.01, 0.1, 1, 10, 100, 1000];
 
 export const createPrecisionDemo = (): Demo => {
   const lines: Line[] = [
     {
-      vertices: createLogSpiral(origin, 0.05, 1000, 12, 1440),
-      width: 0.015,
-      minWidthPixels: 1.5,
-      maxWidthPixels: 6,
+      vertices: createLogSpiral(origin, 0.0005, 1000, 18, 2160),
+      width: 0,
+      minWidthPixels: 2,
+      maxWidthPixels: 2,
       color: violet,
       outline,
     },
     {
       vertices: [origin, move(origin, [1000, 0, 0])],
-      width: 0.01,
-      minWidthPixels: 1.2,
-      maxWidthPixels: 4,
+      width: 0,
+      minWidthPixels: 1.5,
+      maxWidthPixels: 1.5,
       color: white,
       outline,
     },
-    ...createAxisTick(origin, 0, 0.06, white),
+    ...createAxisTick(origin, 0, 0.0006, white),
     ...marks.flatMap(radius =>
       createAxisTick(origin, radius, radius * 0.14, white),
     ),
@@ -63,7 +63,8 @@ export const createPrecisionDemo = (): Demo => {
 const formatDistance = (meters: number) => {
   if (meters >= 1000) return `${meters / 1000} km`;
   if (meters >= 1) return `${meters} m`;
-  return `${meters * 100} cm`;
+  if (meters >= 0.01) return `${Math.round(meters * 100)} cm`;
+  return `${Math.round(meters * 1000)} mm`;
 };
 
 const createLogSpiral = (
@@ -97,9 +98,9 @@ const createAxisTick = (
       move(center, [x, -halfLength, 0]),
       move(center, [x, halfLength, 0]),
     ],
-    width: 0.012,
-    minWidthPixels: 1.2,
-    maxWidthPixels: 4,
+    width: 0,
+    minWidthPixels: 1.5,
+    maxWidthPixels: 1.5,
     color,
     outline,
   },

@@ -1,3 +1,7 @@
+import super::base::{
+    PickOutput, Position, RenderOutput, clip_position, pick_output, transform, unpremultiply, view,
+};
+
 struct VertexIn {
     position: Position,
     color: vec4<f32>,

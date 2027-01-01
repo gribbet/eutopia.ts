@@ -1,4 +1,4 @@
-import type { Mutable, Vec2, Vec3, Vec4, View } from "./model";
+import type { Vec3, Vec4, View } from "./model";
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -11,7 +11,7 @@ const earthRadius = 6378137; // meters (WGS-84 semi-major axis)
 export const degreesToRadians = (degrees: number) => (degrees * Math.PI) / 180;
 export const radiansToDegrees = (radians: number) => (radians * 180) / Math.PI;
 
-const maxLat = radiansToDegrees(Math.atan(Math.sinh(Math.PI)));
+const maxLat = 89.999;
 
 export const clampLat = (lat: number) =>
   Math.max(-maxLat, Math.min(maxLat, lat));
@@ -61,27 +61,24 @@ export const vec3Scale = ([v0, v1, v2]: Vec3, scale: number): Vec3 => [
 // Geographic / coordinate conversions
 // ---------------------------------------------------------------------------
 
-// Integer Mercator coordinates use a [0, 2^31) range on each axis.
-
-export const lonLatFromMercator = (mx: number, my: number): Vec2 => {
-  const lon = (mx / 2 ** 31) * 360 - 180;
-  const lat = radiansToDegrees(
-    Math.atan(Math.sinh((0.5 - my / 2 ** 31) * tau)),
-  );
-  return [lon, lat];
+export const ecefFromPosition = ([lon, lat, alt]: Vec3): Vec3 => {
+  const lonRad = degreesToRadians(lon);
+  const latRad = degreesToRadians(lat);
+  const r = earthRadius + alt;
+  const cosLat = Math.cos(latRad);
+  return [
+    r * cosLat * Math.cos(lonRad),
+    r * cosLat * Math.sin(lonRad),
+    r * Math.sin(latRad),
+  ];
 };
 
-export const mercatorFromLonLat = (
-  lon: number,
-  lat: number,
-  out: Mutable<Vec2> = [0, 0],
-): Vec2 => {
-  const latRad = degreesToRadians(clampLat(lat));
-  const mx = (lon + 180) / 360;
-  const my = 0.5 - Math.log(Math.tan(Math.PI / 4 + latRad / 2)) / tau;
-  out[0] = Math.round(mx * 2 ** 31) & 0x7fffffff;
-  out[1] = Math.min(0x7fffffff, Math.max(1, Math.round(my * 2 ** 31)));
-  return out;
+export const positionFromEcef = ([x, y, z]: Vec3): Vec3 => {
+  const horiz = Math.hypot(x, y);
+  const lon = radiansToDegrees(Math.atan2(y, x));
+  const lat = radiansToDegrees(Math.atan2(z, horiz));
+  const alt = Math.hypot(horiz, z) - earthRadius;
+  return [lon, lat, alt];
 };
 
 // Convert a [lon, lat, alt] position to a local East-North-Up displacement

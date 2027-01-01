@@ -7,12 +7,13 @@ import type { Context } from "../../context";
 import type { Vec4 } from "../../model";
 import { buffer, f32, struct, u32, vec4f } from "../../storage";
 import { createLayerRenderer } from "../common";
-import shader from "./render.wgsl";
+import shader from "./render.wesl?static";
 
 export const createRenderPipeline = ({
   context,
   tilesBuffer,
   countBuffer,
+  centerBuffer,
   imageryTextures,
   elevationTextures,
   pickId,
@@ -24,6 +25,7 @@ export const createRenderPipeline = ({
   context: Context;
   tilesBuffer: GPUBuffer;
   countBuffer: GPUBuffer;
+  centerBuffer: GPUBuffer;
   imageryTextures: () => GPUTexture;
   elevationTextures: () => GPUTexture;
   pickId: () => number;
@@ -67,6 +69,11 @@ export const createRenderPipeline = ({
       {
         binding: 4,
         visibility: GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT,
+        buffer: { type: "uniform" },
+      },
+      {
+        binding: 5,
+        visibility: GPUShaderStage.VERTEX,
         buffer: { type: "uniform" },
       },
     ],
@@ -123,6 +130,7 @@ export const createRenderPipeline = ({
         },
         { binding: 3, resource: sampler },
         { binding: 4, resource: { buffer: uniforms.buffer() } },
+        { binding: 5, resource: { buffer: centerBuffer } },
       ],
     }),
   );

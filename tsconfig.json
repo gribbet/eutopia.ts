@@ -10,7 +10,7 @@
     "rootDir": "src",
     "sourceMap": true,
     "inlineSources": true,
-    "types": ["@webgpu/types"],
+    "types": ["@webgpu/types", "wesl-plugin/suffixes"],
     "skipLibCheck": true
   },
   "include": ["src/**/*"]

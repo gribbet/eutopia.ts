@@ -7,7 +7,7 @@ import type { PickHandlers } from "../pick-registry";
 import { array, buffer, position, struct, u32, vec2f, vec4f } from "../storage";
 import { createLayerRenderer } from "./common";
 import type { CommonLayerProps } from "./common";
-import shader from "./fill.wgsl";
+import shader from "./fill.wesl?static";
 
 export type Vertex = {
   position: Vec3;

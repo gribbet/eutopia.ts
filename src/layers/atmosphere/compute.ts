@@ -4,9 +4,7 @@ import type { Signal } from "signaloits";
 import { viewLayout } from "../../common";
 import type { Context } from "../../context";
 import { createComputePipelineAsync } from "../../pipeline";
-import layerCommonShader from "../common.wgsl";
-import atmosphereCommonShader from "./common.wgsl";
-import skyShader from "./sky.wgsl";
+import shader from "./sky.wesl?static";
 
 export const createComputePipeline = ({
   context,
@@ -20,7 +18,6 @@ export const createComputePipeline = ({
   skySize: number;
 }) => {
   const { device } = context;
-  const shader = `${layerCommonShader}\n${atmosphereCommonShader}\n${skyShader}`;
 
   const bindGroupLayout = device.createBindGroupLayout({
     entries: [

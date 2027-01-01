@@ -1,6 +1,7 @@
-@group(1) @binding(0) var<storage, read> billboards: array<Billboard>;
-@group(1) @binding(1) var textures: texture_2d_array<f32>;
-@group(1) @binding(2) var sample: sampler;
+import super::base::{
+    PickOutput, Position, RenderOutput, clip_position, pick_output, pixels_per_unit, transform,
+    unpremultiply, view,
+};
 
 struct Billboard {
     position: Position,
@@ -15,6 +16,10 @@ struct Billboard {
     offset: vec2<f32>,
     outline: vec4<f32>,
 };
+
+@group(1) @binding(0) var<storage, read> billboards: array<Billboard>;
+@group(1) @binding(1) var textures: texture_2d_array<f32>;
+@group(1) @binding(2) var sample: sampler;
 
 struct Vertex {
     @builtin(position) position: vec4<f32>,
